@@ -32,8 +32,8 @@ async function main() {
         defaultLocale: 'nl',
         branding: {
           create: {
-            primaryColor: '#15803D',
-            accentColor: '#F59E0B',
+            primaryColor: '#20407A',
+            accentColor: '#38A0D8',
             tagline: 'Schoon, groen en zorgeloos',
             widgetEmbedEnabled: false,
           },
