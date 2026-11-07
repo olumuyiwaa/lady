@@ -17,8 +17,8 @@ Frontend: [lady_frontend](https://github.com/olumuyiwaa/lady_frontend)
   locations later. `npm run seed` creates the one `Business` and its owner.
 - `src/middleware/scopeToBusiness.js` uses the logged-in user's business; a
   `businessId` sent by a client is ignored.
-- `src/middleware/resolveSingleBusiness.js` serves the public booking widget
-  and customer portal. It always resolves to the one business (`BUSINESS_ID`,
+- `src/middleware/resolveSingleBusiness.js` serves the public booking API (`/widget`, used by the storefront's
+  booking modal; the name is a leftover, nothing embeds it) and customer portal. It always resolves to the one business (`BUSINESS_ID`,
   or the oldest business row), whatever Host or `:subdomain` the request has.
 - `src/lib/subscriptionAccess.js` never enforces anything.
 - Registration (`POST /auth/register`) is closed. Staff are added by the owner
@@ -46,6 +46,8 @@ npx prisma generate
 npm run migrate             # deploy existing migrations (production / CI); run after every pull
 # npm run migrate:dev       # create a new migration (local dev schema changes)
 OWNER_EMAIL=owner@todcleaning.nl OWNER_PASSWORD='a-long-password' npm run seed
+node scripts/seedDemo.js   # optional demo data (safe to re-run): customers, bookings, two company
+                           # accounts with branches and team logins, leave, inventory, ...
 npm run dev
 ```
 
@@ -57,7 +59,7 @@ Workers (run alongside the API in production):
 | `recurring-daemon` | `npm run recurring-daemon` | Cron (default every 5 min) — generates upcoming recurring visits, sweeps unpaid deposits and issues referral rewards once their hold period has passed |
 | `reminder-daemon` | `npm run reminder-daemon` | Cron (default hourly) — sends booking reminder messages |
 | `sweep-deposits` | `npm run sweep-deposits` | One-shot deposit sweeper (also run inside the recurring daemon) |
-| `precompute-slots` | `npm run precompute-slots` | Warms the Redis slot cache for the booking widget; run once daily |
+| `precompute-slots` | `npm run precompute-slots` | Warms the Redis slot cache for the booking modal; run once daily |
 
 ## Features beyond booking
 
@@ -81,8 +83,9 @@ Workers (run alongside the API in production):
 
 | AI assistant | `POST /widget/assistant` answers visitor questions from the business's own services, prices, add-ons, areas, hours, cancellation policy, referral offer and FAQ (Anthropic API, `ANTHROPIC_API_KEY`). Stateless, rate limited, cannot book or see accounts. `assistantEnabled` in the storefront payload tells the site whether to show it | `modules/assistant` |
 
-Known limits: bookings created by admins never earn referral rewards; a B2B
-company has one portal login; the day planner estimates driving from straight-line
+Known limits: bookings created by admins never earn referral rewards; a branch can only be
+assigned to a team member after it has a booking (branches come from booked addresses);
+the day planner estimates driving from straight-line
 distance when addresses lack coordinates.
 
 ## Tests

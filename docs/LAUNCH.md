@@ -76,7 +76,10 @@ script for the optional staff and booking checks), then walk this by hand once:
 7. Customer portal: sign in by SMS/email code, see the timeline and checklist, chat, review, invoice,
    change language/WhatsApp preference.
 8. B2B: company account with two locations; after a few completed visits download the monthly
-   statement and the **quality report (PDF)**.
+   statement and the **quality report (PDF)**. Add a branch manager (portal Team panel) for one
+   location: after signing in with their own code they see only that location's visits, report and
+   complaints, and no invoices. In the dashboard (People > Business accounts) the same report and
+   the team appear for staff.
 9. Complaint raised from the portal appears in Support tickets.
 10. Production: repeat 1-3 with real data, then switch Stripe to live and do the €1 payment test.
 
