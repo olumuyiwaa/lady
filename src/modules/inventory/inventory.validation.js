@@ -7,7 +7,8 @@ const stockMovementType = z.enum(['PURCHASE', 'ADJUSTMENT', 'USAGE', 'TRANSFER',
 
 const createItemSchema = z.object({
   name: z.string().min(1).max(200),
-  sku: z.string().max(80).optional().nullable(),
+  // A blank SKU means "none": store NULL so several items without a SKU never collide on the unique index.
+  sku: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().trim().max(80).optional().nullable()),
   type: inventoryItemType.default('SUPPLY'),
   description: z.string().max(2000).optional().nullable(),
   unit: z.string().max(40).default('each'),
