@@ -20,6 +20,14 @@ if (Number.isFinite(platformFeeBps) && platformFeeBps > 0) {
   process.exit(1);
 }
 
+// Without these nothing works (every login would fail or the database would be
+// unreachable), so fail at startup in production rather than on the first request.
+const missing = ['DATABASE_URL', 'JWT_SECRET'].filter((k) => !process.env[k]);
+if (missing.length) {
+  logger.error(`Missing required environment variables: ${missing.join(', ')}`);
+  if (process.env.NODE_ENV === 'production') process.exit(1);
+}
+
 const PORT = process.env.PORT || 8000;
 
 // Stripe is the only path money moves through — job payments, deposits,
