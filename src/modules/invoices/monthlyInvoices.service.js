@@ -12,13 +12,14 @@
  * Rules:
  *  - Only a month that has ended can be invoiced, so the invoice never changes
  *    afterwards.
- *  - One monthly invoice per company and month (unique in the database); issuing
- *    again returns the same invoice.
+ *  - One in-force monthly invoice per company and month (unique in the database);
+ *    issuing again returns the same invoice. A fully credited invoice (see
+ *    creditNotes.service.js) is no longer in force, so the month can be invoiced again.
  *  - A visit is billed once: it must be COMPLETED, unpaid, priced, and have no
  *    invoice of its own and not be on another monthly invoice. Visits that are
  *    paid, partly paid or refunded are left off and reported as `skipped`, so
  *    nothing is billed twice or against money already received.
- *  - Corrections need a credit note, which this system does not issue yet.
+ *  - Corrections are made with a credit note, never by editing the invoice.
  */
 const prisma = require('../../config/database');
 const { audit } = require('../../utils/audit');
@@ -84,7 +85,7 @@ async function previewMonthly(businessId, customerId, month, now = new Date()) {
   const { customer, business, timeZone } = await loadAccount(businessId, customerId);
   const range = monthOrThrow(month, timeZone, now);
   const [existing, all] = await Promise.all([
-    prisma.invoice.findFirst({ where: { businessId, customerId, periodMonth: range.month } }),
+    prisma.invoice.findFirst({ where: { businessId, customerId, periodKey: range.month } }),
     findMonthBookings(businessId, customerId, range),
   ]);
   const eligible = [];
@@ -134,7 +135,7 @@ async function issueMonthly(businessId, customerId, month, actorUserId, now = ne
   const { customer, business, timeZone } = await loadAccount(businessId, customerId);
   const range = monthOrThrow(month, timeZone, now);
 
-  const existing = await prisma.invoice.findFirst({ where: { businessId, customerId, periodMonth: range.month } });
+  const existing = await prisma.invoice.findFirst({ where: { businessId, customerId, periodKey: range.month } });
   if (existing) return existing; // idempotent
 
   if (range.to.getTime() > now.getTime()) throw httpError(422, 'This month has not ended yet. Invoice it once it is over.');
@@ -193,6 +194,7 @@ async function issueMonthly(businessId, customerId, month, actorUserId, now = ne
           customerId,
           kind: 'MONTHLY',
           periodMonth: range.month,
+          periodKey: range.month,
           sequence: counter.lastSequence,
           number: formatNumber(issuedAt, counter.lastSequence, timeZone),
           currency: business.currency || 'eur',
@@ -218,7 +220,7 @@ async function issueMonthly(businessId, customerId, month, actorUserId, now = ne
     });
   } catch (err) {
     if (err.code === 'P2002') {
-      const winner = await prisma.invoice.findFirst({ where: { businessId, customerId, periodMonth: range.month } });
+      const winner = await prisma.invoice.findFirst({ where: { businessId, customerId, periodKey: range.month } });
       if (winner) return winner;
     }
     throw err;
@@ -235,12 +237,12 @@ async function issueMonthly(businessId, customerId, month, actorUserId, now = ne
   return created;
 }
 
-const LIST_FIELDS = { id: true, number: true, kind: true, periodMonth: true, issuedAt: true, dueAt: true, paidAt: true, netCents: true, vatCents: true, grossCents: true, currency: true };
+const LIST_FIELDS = { id: true, number: true, kind: true, periodMonth: true, creditsNumber: true, creditReason: true, creditedCents: true, creditedLines: true, issuedAt: true, dueAt: true, paidAt: true, netCents: true, vatCents: true, grossCents: true, currency: true };
 
-/** A company's monthly invoices, newest first. */
+/** A company's monthly invoices and the credit notes against its invoices, newest first. */
 async function listMonthly(businessId, customerId, { limit = 36 } = {}) {
   return prisma.invoice.findMany({
-    where: { businessId, customerId, kind: 'MONTHLY' },
+    where: { businessId, customerId, kind: { in: ['MONTHLY', 'CREDIT_NOTE'] } },
     select: LIST_FIELDS,
     orderBy: { sequence: 'desc' },
     take: Math.min(Math.max(Number(limit) || 36, 1), 120),
@@ -257,6 +259,7 @@ async function getForCustomer(businessId, customerId, invoiceId) {
 /** Records that an invoice was paid (bank transfer). Idempotent: the first date stays. */
 async function markPaid(businessId, customerId, invoiceId, actorUserId, paidAt = new Date()) {
   const inv = await getForCustomer(businessId, customerId, invoiceId);
+  if (inv.kind === 'CREDIT_NOTE') throw httpError(422, 'A credit note is not paid; it reduces what is owed');
   if (inv.paidAt) return inv;
   const when = paidAt instanceof Date && !Number.isNaN(paidAt.getTime()) ? paidAt : new Date();
   const updated = await prisma.invoice.update({ where: { id: inv.id }, data: { paidAt: when } });

@@ -1,8 +1,11 @@
 const express = require('express');
+const { body } = require('express-validator');
+const validate = require('../../middleware/validate');
 const { authenticate, requireRole } = require('../../middleware/authenticate');
 const { scopeToBusiness } = require('../../middleware/scopeToBusiness');
 const { success } = require('../../utils/response');
 const service = require('./invoices.service');
+const credit = require('./creditNotes.service');
 const prisma = require('../../config/database');
 
 const router = express.Router();
@@ -24,6 +27,23 @@ router.post('/booking/:bookingId', async (req, res, next) => {
     return success(res, 201, inv);
   } catch (err) { next(err); }
 });
+
+// Correct an issued invoice with a credit note: the whole invoice, or chosen lines.
+// { reason: string, lineIndexes?: number[] }
+router.post(
+  '/:id/credit-note',
+  [
+    body('reason').isString().trim().isLength({ min: 3, max: 500 }),
+    body('lineIndexes').optional().isArray({ min: 1, max: 2000 }),
+    body('lineIndexes.*').optional().isInt({ min: 0 }).toInt(),
+  ],
+  validate,
+  async (req, res, next) => {
+    try {
+      return success(res, 201, await credit.issueCreditNote(req.businessId, req.params.id, req.body, req.user.id));
+    } catch (err) { next(err); }
+  }
+);
 
 router.get('/:id', async (req, res, next) => {
   try {

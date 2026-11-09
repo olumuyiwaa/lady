@@ -221,6 +221,13 @@ function renderInvoiceHtml(inv, timeZone = 'Europe/Amsterdam') {
   const payNote = inv.dueAt && !inv.paidAt && s.iban
     ? `<p class="muted">Gelieve het totaalbedrag vóór ${esc(date(inv.dueAt))} over te maken naar ${esc(s.iban)} onder vermelding van ${esc(inv.number)}.</p>`
     : '';
+  const credit = inv.kind === 'CREDIT_NOTE';
+  const title = credit ? 'Creditnota' : 'Factuur';
+  const creditNote = credit
+    ? `<p>Betreft factuur <strong>${esc(inv.creditsNumber)}</strong>.<br>Reden: ${esc(inv.creditReason)}</p><p class="muted">Dit bedrag wordt verrekend met uw openstaande facturen of aan u terugbetaald.</p>`
+    : inv.creditedCents > 0
+      ? `<p class="muted">Op deze factuur is in totaal ${money(inv.creditedCents, inv.currency)} gecrediteerd met creditnota's.</p>`
+      : '';
   const rows = (inv.lines || [])
     .map(
       (l) => `<tr><td>${esc(l.description)}</td><td class="r">${esc(l.quantity)}</td><td class="r">${money(l.netCents, inv.currency)}</td><td class="r">${(l.vatRateBps / 100).toString().replace('.', ',')}%</td><td class="r">${money(l.grossCents, inv.currency)}</td></tr>`
@@ -231,7 +238,7 @@ function renderInvoiceHtml(inv, timeZone = 'Europe/Amsterdam') {
 <html lang="nl"><head><meta charset="utf-8">
 <!-- The dashboard opens this as a blob: page on the app origin, where no CSP response header applies. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<title>Factuur ${esc(inv.number)}</title>
+<title>${title} ${esc(inv.number)}</title>
 <style>
   body{font:14px/1.5 system-ui,sans-serif;color:#111;max-width:760px;margin:32px auto;padding:0 16px}
   h1{font-size:22px;margin:0 0 4px} .muted{color:#555} .r{text-align:right}
@@ -239,11 +246,12 @@ function renderInvoiceHtml(inv, timeZone = 'Europe/Amsterdam') {
   .cols{display:flex;justify-content:space-between;gap:24px} .tot td{border:0} .tot .b{font-weight:700}
   @media print{body{margin:0}}
 </style></head><body>
-<div class="cols"><div><h1>Factuur</h1><div class="muted">Factuurnummer: <strong>${esc(inv.number)}</strong>${inv.kind === 'MONTHLY' && inv.periodMonth ? `<br>Periode: ${esc(inv.periodMonth)}` : ''}<br>Factuurdatum: ${esc(date(inv.issuedAt))}${inv.dueAt && !inv.paidAt ? `<br>Vervaldatum: ${esc(date(inv.dueAt))}` : ''}${inv.paidAt ? `<br>Betaald op: ${esc(date(inv.paidAt))}` : ''}</div></div>
+<div class="cols"><div><h1>${title}</h1><div class="muted">${credit ? 'Creditnotanummer' : 'Factuurnummer'}: <strong>${esc(inv.number)}</strong>${inv.kind === 'MONTHLY' && inv.periodMonth ? `<br>Periode: ${esc(inv.periodMonth)}` : ''}<br>${credit ? 'Datum' : 'Factuurdatum'}: ${esc(date(inv.issuedAt))}${inv.dueAt && !inv.paidAt ? `<br>Vervaldatum: ${esc(date(inv.dueAt))}` : ''}${inv.paidAt ? `<br>Betaald op: ${esc(date(inv.paidAt))}` : ''}</div></div>
 <div class="r"><strong>${esc(s.name)}</strong>${s.tradeName ? `<br>${esc(s.tradeName)}` : ''}${addressLines(s.address).map((l) => `<br>${esc(l)}`).join('')}<br>KvK: ${esc(s.kvkNumber)}<br>BTW-id: ${esc(s.vatNumber)}${s.iban ? `<br>IBAN: ${esc(s.iban)}` : ''}</div></div>
-<p><strong>Factuur aan</strong><br>${esc(c.name)}${c.attn ? `<br>t.a.v. ${esc(c.attn)}` : ''}${addressLines(c.address).map((l) => `<br>${esc(l)}`).join('')}${c.kvkNumber ? `<br>KvK: ${esc(c.kvkNumber)}` : ''}${c.vatNumber ? `<br>BTW-id: ${esc(c.vatNumber)}` : ''}${c.email ? `<br>${esc(c.email)}` : ''}</p>
+<p><strong>${credit ? 'Creditnota aan' : 'Factuur aan'}</strong><br>${esc(c.name)}${c.attn ? `<br>t.a.v. ${esc(c.attn)}` : ''}${addressLines(c.address).map((l) => `<br>${esc(l)}`).join('')}${c.kvkNumber ? `<br>KvK: ${esc(c.kvkNumber)}` : ''}${c.vatNumber ? `<br>BTW-id: ${esc(c.vatNumber)}` : ''}${c.email ? `<br>${esc(c.email)}` : ''}</p>
 <table><thead><tr><th>Omschrijving</th><th class="r">Aantal</th><th class="r">Excl. BTW</th><th class="r">BTW</th><th class="r">Incl. BTW</th></tr></thead><tbody>${rows}</tbody></table>
 <table class="tot" style="width:auto;margin-left:auto"><tr><td>Totaal excl. BTW</td><td class="r">${money(inv.netCents, inv.currency)}</td></tr>${vatRows}<tr class="b"><td class="b">Totaal incl. BTW</td><td class="r b">${money(inv.grossCents, inv.currency)}</td></tr></table>
+${creditNote}
 ${payNote}
 </body></html>`;
 }

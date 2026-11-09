@@ -88,6 +88,7 @@ function invoiceLineXml(l, i, currency) {
  * @returns {string} a complete UBL 2.1 Invoice XML document.
  */
 function generateUBLInvoiceXML(inv) {
+  if (inv.kind === 'CREDIT_NOTE') return generateUBLCreditNoteXML(inv);
   const s = inv.supplier || {};
   const c = inv.customerSnapshot || {};
   const currency = String(inv.currency || 'eur').toUpperCase();
@@ -142,4 +143,74 @@ function generateUBLInvoiceXML(inv) {
 </Invoice>`;
 }
 
-module.exports = { generateUBLInvoiceXML };
+/**
+ * UBL 2.1 CreditNote (type code 381). Unlike our stored credit note (negative lines),
+ * a UBL CreditNote carries positive amounts: the document type says it reduces a debt.
+ * It references the invoice it corrects (BillingReference).
+ */
+function generateUBLCreditNoteXML(inv) {
+  const s = inv.supplier || {};
+  const c = inv.customerSnapshot || {};
+  const currency = String(inv.currency || 'eur').toUpperCase();
+  const lines = (inv.lines || []).map((l) => ({
+    ...l,
+    netCents: Math.abs(l.netCents),
+    vatCents: Math.abs(l.vatCents),
+    grossCents: Math.abs(l.grossCents),
+  }));
+  const net = Math.abs(inv.netCents);
+  const vat = Math.abs(inv.vatCents);
+  const gross = Math.abs(inv.grossCents);
+  const lineXml = (l, i) =>
+    invoiceLineXml(l, i, currency).replace(/cac:InvoiceLine/g, 'cac:CreditNoteLine').replace(/cbc:InvoicedQuantity/g, 'cbc:CreditedQuantity');
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<CreditNote xmlns="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
+         xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+         xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>
+  <cbc:ID>${esc(inv.number)}</cbc:ID>
+  <cbc:IssueDate>${isoDate(inv.issuedAt)}</cbc:IssueDate>
+  <cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>
+  ${inv.creditReason ? `<cbc:Note>${esc(inv.creditReason)}</cbc:Note>` : ''}
+  <cbc:DocumentCurrencyCode>${currency}</cbc:DocumentCurrencyCode>
+  <cac:BillingReference>
+    <cac:InvoiceDocumentReference><cbc:ID>${esc(inv.creditsNumber)}</cbc:ID></cac:InvoiceDocumentReference>
+  </cac:BillingReference>
+  <cac:AccountingSupplierParty>
+    <cac:Party>
+      ${partyAddressXml(s.address, 'NL')}
+      <cac:PartyTaxScheme>
+        <cbc:CompanyID>${esc(s.vatNumber)}</cbc:CompanyID>
+        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
+      </cac:PartyTaxScheme>
+      <cac:PartyLegalEntity>
+        <cbc:RegistrationName>${esc(s.name)}</cbc:RegistrationName>
+        <cbc:CompanyID>${esc(s.kvkNumber)}</cbc:CompanyID>
+      </cac:PartyLegalEntity>
+    </cac:Party>
+  </cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty>
+    <cac:Party>
+      ${partyAddressXml(c.address, 'NL')}
+      <cac:PartyLegalEntity>
+        <cbc:RegistrationName>${esc(c.name)}</cbc:RegistrationName>
+      </cac:PartyLegalEntity>
+      ${c.email ? `<cac:Contact><cbc:ElectronicMail>${esc(c.email)}</cbc:ElectronicMail></cac:Contact>` : ''}
+    </cac:Party>
+  </cac:AccountingCustomerParty>
+  <cac:TaxTotal>
+    <cbc:TaxAmount currencyID="${currency}">${decimal(vat)}</cbc:TaxAmount>
+    ${taxSubtotalsXml(lines, currency)}
+  </cac:TaxTotal>
+  <cac:LegalMonetaryTotal>
+    <cbc:LineExtensionAmount currencyID="${currency}">${decimal(net)}</cbc:LineExtensionAmount>
+    <cbc:TaxExclusiveAmount currencyID="${currency}">${decimal(net)}</cbc:TaxExclusiveAmount>
+    <cbc:TaxInclusiveAmount currencyID="${currency}">${decimal(gross)}</cbc:TaxInclusiveAmount>
+    <cbc:PayableAmount currencyID="${currency}">${decimal(gross)}</cbc:PayableAmount>
+  </cac:LegalMonetaryTotal>
+  ${lines.map(lineXml).join('\n  ')}
+</CreditNote>`;
+}
+
+module.exports = { generateUBLInvoiceXML, generateUBLCreditNoteXML };

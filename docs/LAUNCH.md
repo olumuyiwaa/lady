@@ -55,7 +55,7 @@ systems and two content items. Tick them off in order. Run
       restricted to the server's IP. Without it the day planner, dispatch legs and travel fee use
       straight-line estimates. Check: "Plan the day" shows "Distances are real driving distances".
       Optional: `REDIS_URL` shares the 14-day distance cache between API instances.
-- [ ] Run `npm run migrate` (adds `Invoice.kind`, `periodMonth`, `Booking.monthlyInvoiceId`).
+- [ ] Run `npm run migrate` (adds `Invoice.kind`, `periodMonth`, `periodKey`, the credit-note columns and `Booking.monthlyInvoiceId`).
 - [ ] KvK number, BTW-id and IBAN are set in Business settings (a monthly invoice needs the first two).
 - [ ] On staging: complete a few visits for a company account, wait for the month to end (or test
       with last month's visits), open Business accounts > Invoices, check the preview, issue it,
@@ -100,5 +100,5 @@ script for the optional staff and booking checks), then walk this by hand once:
 - Slot availability is cached for a short time; newly approved leave can take a few minutes to
   disappear from the public slot list. Assigning a cleaner on leave is refused immediately.
 - Drive times are free-flowing road times (no live traffic). A leg Google cannot route is estimated.
-- Monthly invoices cannot be corrected once issued: that needs credit notes, which are not built.
+- A credit note on a paid invoice does not move money: refund the customer yourself (the screen warns you).
 - The cleaner mobile app is a separate project; the API it needs (including leave) is in place.

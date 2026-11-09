@@ -7,6 +7,7 @@
 const prisma = require('../../config/database');
 const b2b = require('../../lib/b2bAccount');
 const { buildQualityReport } = require('../../lib/qualityReport');
+const { owedCents } = require('../../lib/invoiceOwed');
 const b2bService = require('../b2b/b2b.service');
 const members = require('../b2b/members.service');
 
@@ -37,7 +38,7 @@ async function list(businessId, month) {
       take: 20000,
     }),
     prisma.companyMember.findMany({ where: { businessId, customerId: { in: ids }, isActive: true }, select: { customerId: true }, take: 10000 }),
-    prisma.invoice.findMany({ where: { businessId, customerId: { in: ids }, paidAt: null }, select: { customerId: true, grossCents: true, dueAt: true }, take: 20000 }),
+    prisma.invoice.findMany({ where: { businessId, customerId: { in: ids }, paidAt: null, kind: { not: 'CREDIT_NOTE' } }, select: { customerId: true, grossCents: true, creditedCents: true, kind: true, paidAt: true, dueAt: true }, take: 20000 }),
   ]);
   const tickets = bookings.length
     ? await prisma.supportTicket.findMany({ where: { businessId, kind: 'COMPLAINT', bookingId: { in: bookings.map((b) => b.id) } }, select: { bookingId: true }, take: 20000 })
@@ -58,7 +59,8 @@ async function list(businessId, month) {
   const accounts = customers.map((c) => {
     const mine = bookingsBy.get(c.id) || [];
     const q = buildQualityReport(mine, complaintsBy, label);
-    const owed = unpaidBy.get(c.id) || [];
+    // What is still owed: credit notes reduce it, and a fully credited invoice drops out.
+    const owed = (unpaidBy.get(c.id) || []).filter((i) => owedCents(i) > 0);
     return {
       customerId: c.id,
       companyName: c.companyName,
@@ -68,7 +70,7 @@ async function list(businessId, month) {
       branchCount: q.branches.length,
       memberCount: (membersBy.get(c.id) || []).length,
       spendCents: mine.reduce((a, b) => a + (b.quotedPriceCents || 0), 0),
-      openInvoiceCents: owed.reduce((a, i) => a + i.grossCents, 0),
+      openInvoiceCents: owed.reduce((a, i) => a + owedCents(i), 0),
       overdueInvoices: owed.filter((i) => i.dueAt && new Date(i.dueAt).getTime() < now).length,
       quality: q.total,
     };

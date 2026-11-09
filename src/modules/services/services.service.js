@@ -6,6 +6,63 @@ const { pick } = require('../../utils/pick');
 const SERVICE_FIELDS = ['name', 'description', 'pricingModel', 'basePriceCents', 'estimatedMinutes', 'isActive', 'vatRateBps'];
 const ADDON_FIELDS = ['name', 'priceCents', 'extraMinutes'];
 
+const PRICING_MODELS = ['FLAT', 'PER_SQFT', 'PER_ROOM', 'HOURLY'];
+
+function invalid(message) {
+  const err = new Error(message);
+  err.status = 422;
+  return err;
+}
+
+const wholeNumber = (v, min, max, label) => {
+  const n = Number(v);
+  if (v === '' || v === null || !Number.isInteger(n) || n < min || n > max) throw invalid(`${label} must be a whole number between ${min} and ${max}`);
+  return n;
+};
+
+/**
+ * Checks and tidies the editable fields of a service. With `required`, name, price and
+ * duration must be present (create); otherwise only the fields sent are checked (edit).
+ * Editing never touches bookings or invoices already made: they keep the price they were
+ * quoted, and invoice lines are snapshots.
+ */
+function validateServiceFields(data, { required = false } = {}) {
+  const out = { ...data };
+  if (required) {
+    for (const k of ['name', 'basePriceCents', 'estimatedMinutes']) {
+      if (out[k] === undefined || out[k] === null || out[k] === '') throw invalid(`${k} is required`);
+    }
+  }
+  if ('name' in out) {
+    const name = typeof out.name === 'string' ? out.name.trim() : '';
+    if (!name || name.length > 120) throw invalid('name must be 1 to 120 characters');
+    out.name = name;
+  }
+  if ('description' in out) {
+    if (out.description === null || out.description === '') out.description = null;
+    else if (typeof out.description !== 'string' || out.description.length > 2000) throw invalid('description must be text of at most 2000 characters');
+    else out.description = out.description.trim();
+  }
+  if ('pricingModel' in out && !PRICING_MODELS.includes(out.pricingModel)) throw invalid(`pricingModel must be one of ${PRICING_MODELS.join(', ')}`);
+  if ('basePriceCents' in out) out.basePriceCents = wholeNumber(out.basePriceCents, 0, 10_000_000, 'basePriceCents');
+  if ('estimatedMinutes' in out) out.estimatedMinutes = wholeNumber(out.estimatedMinutes, 5, 1440, 'estimatedMinutes');
+  if ('isActive' in out && typeof out.isActive !== 'boolean') throw invalid('isActive must be true or false');
+  return out;
+}
+
+function validateAddOnFields(data, { required = false } = {}) {
+  const out = { ...data };
+  if (required && (typeof out.name !== 'string' || !out.name.trim())) throw invalid('name is required');
+  if ('name' in out) {
+    const name = typeof out.name === 'string' ? out.name.trim() : '';
+    if (!name || name.length > 120) throw invalid('name must be 1 to 120 characters');
+    out.name = name;
+  }
+  if ('priceCents' in out) out.priceCents = wholeNumber(out.priceCents, 0, 10_000_000, 'priceCents');
+  if ('extraMinutes' in out) out.extraMinutes = wholeNumber(out.extraMinutes, 0, 1440, 'extraMinutes');
+  return out;
+}
+
 /** null clears the override (use the business default); otherwise a whole number of basis points. */
 function assertVatRate(data) {
   if (!('vatRateBps' in data) || data.vatRateBps === null) return;
@@ -27,7 +84,7 @@ async function listServices(businessId) {
 }
 
 async function createService(businessId, payload) {
-  const fields = pick(payload, SERVICE_FIELDS);
+  const fields = validateServiceFields(pick(payload, SERVICE_FIELDS), { required: true });
   assertVatRate(fields);
   const created = await prisma.service.create({ data: { ...fields, businessId } });
   await audit({ businessId, action: 'SERVICE_CREATED', entityType: 'Service', entityId: created.id });
@@ -47,7 +104,8 @@ async function getService(businessId, id) {
 
 async function updateService(businessId, id, patch) {
   await getService(businessId, id);
-  const data = pick(patch, SERVICE_FIELDS);
+  const data = validateServiceFields(pick(patch, SERVICE_FIELDS));
+  if (Object.keys(data).length === 0) throw invalid('Nothing to update');
   assertVatRate(data);
   const updated = await prisma.service.update({ where: { id }, data });
   await audit({ businessId, action: 'SERVICE_UPDATED', entityType: 'Service', entityId: id, metadata: data });
@@ -94,8 +152,9 @@ async function deleteService(businessId, id) {
 // fully support add-ons. These close that gap.
 // ------------------------------------------------------------------
 
-async function addAddOn(businessId, serviceId, { name, priceCents, extraMinutes }) {
+async function addAddOn(businessId, serviceId, payload) {
   await getService(businessId, serviceId); // 404s if not found / wrong business
+  const { name, priceCents, extraMinutes } = validateAddOnFields(pick(payload, ADDON_FIELDS), { required: true });
   const addOn = await prisma.serviceAddOn.create({
     data: { serviceId, name, priceCents: priceCents || 0, extraMinutes: extraMinutes || 0 },
   });
@@ -112,7 +171,8 @@ async function updateAddOn(businessId, serviceId, addOnId, patch) {
     err.status = 404;
     throw err;
   }
-  const data = pick(patch, ADDON_FIELDS);
+  const data = validateAddOnFields(pick(patch, ADDON_FIELDS));
+  if (Object.keys(data).length === 0) throw invalid('Nothing to update');
   const updated = await prisma.serviceAddOn.update({ where: { id: addOnId }, data });
   await audit({ businessId, action: 'SERVICE_ADDON_UPDATED', entityType: 'ServiceAddOn', entityId: addOnId, metadata: data });
   void revalidateStorefront(businessId);
@@ -133,6 +193,8 @@ async function deleteAddOn(businessId, serviceId, addOnId) {
 }
 
 module.exports = {
+  validateServiceFields,
+  validateAddOnFields,
   listServices,
   createService,
   getService,

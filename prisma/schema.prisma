@@ -1668,10 +1668,25 @@ model Invoice {
   customerId String
   customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
 
+  // BOOKING, MONTHLY or CREDIT_NOTE.
   kind            String    @default("BOOKING")
-  // 'YYYY-MM' of a MONTHLY invoice; at most one per company and month.
+  // 'YYYY-MM' of a MONTHLY invoice (display).
   periodMonth     String?
+  // Same value while the invoice is in force, NULL once it is fully credited, so
+  // the month can be invoiced again. At most one in-force monthly invoice per company and month.
+  periodKey       String?
   monthlyBookings Booking[] @relation("MonthlyInvoice")
+
+  // Credit notes (kind CREDIT_NOTE) point at the invoice they correct and carry
+  // negative lines and totals. The invoice itself is never edited, only tallied:
+  // creditedLines are the indexes of its lines already credited, creditedCents their gross.
+  creditsInvoiceId String?
+  creditsInvoice   Invoice?  @relation("InvoiceCredit", fields: [creditsInvoiceId], references: [id], onDelete: Restrict)
+  creditNotes      Invoice[] @relation("InvoiceCredit")
+  creditsNumber    String?
+  creditReason     String?
+  creditedLines    Int[]
+  creditedCents    Int       @default(0)
 
   sequence Int
   number   String
@@ -1695,7 +1710,8 @@ model Invoice {
 
   @@unique([businessId, sequence])
   @@unique([businessId, number])
-  @@unique([businessId, customerId, periodMonth])
+  @@unique([businessId, customerId, periodKey])
+  @@index([creditsInvoiceId])
   @@index([businessId, issuedAt])
   @@index([customerId])
 }

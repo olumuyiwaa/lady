@@ -8,6 +8,7 @@
  */
 const prisma = require('../../config/database');
 const b2b = require('../../lib/b2bAccount');
+const { owedCents } = require('../../lib/invoiceOwed');
 const { buildQualityReport } = require('../../lib/qualityReport');
 const { languageFor } = require('../../lib/i18n');
 const { renderQualityPdf } = require('./quality.pdf');
@@ -73,9 +74,10 @@ function aggregate(bookings) {
 
 /** Pure: outstanding / overdue figures from invoices. */
 function invoiceFigures(invoices, now = Date.now()) {
-  const open = invoices.filter((i) => !i.paidAt);
+  // Still owed = gross less credit notes; a fully credited invoice is no longer open.
+  const open = invoices.filter((i) => owedCents(i) > 0);
   const overdue = open.filter((i) => i.dueAt && new Date(i.dueAt).getTime() < now);
-  const sum = (xs) => xs.reduce((a, i) => a + (i.grossCents || 0), 0);
+  const sum = (xs) => xs.reduce((a, i) => a + owedCents(i), 0);
   return { openCount: open.length, openCents: sum(open), overdueCount: overdue.length, overdueCents: sum(overdue) };
 }
 
@@ -88,7 +90,7 @@ async function getSummary(businessId, customerId, month, scope = null) {
   const [bookings, prevBookings, openInvoices, issued] = await Promise.all([
     prisma.booking.findMany({ where: where(range), include: { service: { select: { name: true } } }, orderBy: { scheduledStart: 'asc' }, take: 2000 }),
     prisma.booking.findMany({ where: where(prevRange), select: { quotedPriceCents: true, addressLine1: true, postalCode: true, city: true }, take: 2000 }),
-    prisma.invoice.findMany({ where: { businessId, customerId, paidAt: null }, select: { grossCents: true, dueAt: true, paidAt: true }, take: 1000 }),
+    prisma.invoice.findMany({ where: { businessId, customerId, paidAt: null, kind: { not: 'CREDIT_NOTE' } }, select: { grossCents: true, creditedCents: true, kind: true, dueAt: true, paidAt: true }, take: 1000 }),
     prisma.invoice.findMany({ where: { businessId, customerId, issuedAt: { gte: range.from, lt: range.to } }, select: { grossCents: true }, take: 1000 }),
   ]);
 
@@ -161,11 +163,11 @@ async function renderStatementHtml(businessId, customerId, month) {
   });
   const date = (d) => new Intl.DateTimeFormat('nl-NL', { dateStyle: 'medium', timeZone }).format(new Date(d));
   const total = invoices.reduce((a, i) => a + i.grossCents, 0);
-  const unpaid = invoices.filter((i) => !i.paidAt).reduce((a, i) => a + i.grossCents, 0);
+  const unpaid = invoices.reduce((a, i) => a + owedCents(i), 0);
   const rows = invoices
     .map(
       (i) =>
-        `<tr><td>${esc(i.number)}${i.kind === 'MONTHLY' ? ` (maandfactuur ${esc(i.periodMonth)})` : ''}</td><td>${esc(date(i.issuedAt))}</td><td>${i.dueAt ? esc(date(i.dueAt)) : '—'}</td><td class="r">${money(i.grossCents, currency)}</td><td>${i.paidAt ? 'Betaald' : 'Open'}</td></tr>`
+        `<tr><td>${esc(i.number)}${i.kind === 'MONTHLY' ? ` (maandfactuur ${esc(i.periodMonth)})` : ''}${i.kind === 'CREDIT_NOTE' ? ` (creditnota op ${esc(i.creditsNumber)})` : ''}</td><td>${esc(date(i.issuedAt))}</td><td>${i.dueAt ? esc(date(i.dueAt)) : '—'}</td><td class="r">${money(i.grossCents, currency)}</td><td>${i.kind === 'CREDIT_NOTE' ? 'Creditnota' : i.paidAt ? 'Betaald' : 'Open'}</td></tr>`
     )
     .join('');
   return `<!doctype html>
