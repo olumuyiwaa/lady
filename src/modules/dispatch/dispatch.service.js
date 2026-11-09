@@ -214,6 +214,7 @@ async function getCleanerDayRoute(businessId, cleanerId, dateStr) {
     const to = stops[i + 1];
     let distanceMetersVal = null;
     let driveSeconds = null;
+    let source = null;
 
     if (from.latitude != null && from.longitude != null && to.latitude != null && to.longitude != null) {
       try {
@@ -224,11 +225,13 @@ async function getCleanerDayRoute(businessId, cleanerId, dateStr) {
         if (dd) {
           distanceMetersVal = dd.distanceMeters;
           driveSeconds = dd.durationSeconds;
+          source = 'route';
         }
       } catch (e) {
         // fall through to straight-line estimate
       }
       if (distanceMetersVal == null) {
+        source = 'estimate';
         distanceMetersVal = distanceMeters(from.latitude, from.longitude, to.latitude, to.longitude);
         // Rough city-driving estimate (~30 km/h average) when no real
         // routing data is available — clearly an estimate, never
@@ -243,6 +246,8 @@ async function getCleanerDayRoute(businessId, cleanerId, dateStr) {
       toBookingId: to.bookingId,
       distanceMeters: distanceMetersVal,
       estimatedDriveSeconds: driveSeconds,
+      // 'route' = real road time, 'estimate' = straight line at city speed.
+      source,
       gapSeconds,
       isTight: driveSeconds != null && gapSeconds < driveSeconds,
     });

@@ -47,6 +47,34 @@ async function getInvoiceHtml(req, res, next) {
   }
 }
 
+async function listB2bInvoices(req, res, next) {
+  try {
+    const monthly = require('../invoices/monthlyInvoices.service');
+    return success(res, 200, await monthly.listMonthly(req.businessId, req.portalCustomerId));
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getB2bInvoiceHtml(req, res, next) {
+  try {
+    const invoices = require('../invoices/invoices.service');
+    const monthly = require('../invoices/monthlyInvoices.service');
+    const prisma = require('../../config/database');
+    const inv = await monthly.getForCustomer(req.businessId, req.portalCustomerId, req.params.invoiceId);
+    const biz = await prisma.business.findUnique({ where: { id: req.businessId }, select: { timezone: true } });
+    res.set({
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
+    });
+    return res.send(invoices.renderInvoiceHtml(inv, biz && biz.timezone));
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function listBookings(req, res, next) {
   try {
     const data = await service.listMyBookings(req.businessId, req.portalCustomerId, req.portalScope);
@@ -199,6 +227,8 @@ module.exports = {
   postMessage,
   getInvoice,
   getInvoiceHtml,
+  listB2bInvoices,
+  getB2bInvoiceHtml,
   requestAccess,
   verifyAccess,
   listBookings,

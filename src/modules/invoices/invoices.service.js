@@ -7,7 +7,8 @@ const { generateUBLInvoiceXML } = require('../../lib/ubl');
 /**
  * Customer invoices (factuur) with BTW.
  *
- * v1 scope: one invoice per booking, VAT extracted from the VAT-inclusive
+ * One invoice per booking (monthly invoices for business accounts are in
+ * monthlyInvoices.service.js and reuse this numbering and rendering). VAT extracted from the VAT-inclusive
  * price, consecutive numbering per business, immutable snapshots of supplier
  * and customer. Not included yet: credit notes (needed to correct an issued
  * invoice), e-invoicing (UBL/Peppol), reverse-charge (BTW verlegd) B2B and
@@ -68,6 +69,7 @@ async function issueForBooking(businessId, bookingId, actorUserId) {
   });
   if (!booking) throw httpError(404, 'Booking not found');
   if (booking.status === 'CANCELLED') throw httpError(422, 'A cancelled booking cannot be invoiced');
+  if (booking.monthlyInvoiceId) throw httpError(422, 'This visit is already on a monthly invoice');
   if (!(booking.quotedPriceCents > 0)) throw httpError(422, 'Nothing to invoice: this booking has no price');
 
   const b = booking.business;
@@ -209,6 +211,16 @@ function renderInvoiceHtml(inv, timeZone = 'Europe/Amsterdam') {
   const c = inv.customerSnapshot || {};
   const date = (d) => new Intl.DateTimeFormat('nl-NL', { dateStyle: 'long', timeZone }).format(new Date(d));
   const rate = `${(inv.vatRateBps / 100).toString().replace('.', ',')}%`;
+  // VAT per rate. A monthly invoice can mix 21% and 9% lines; a single-rate invoice shows one row as before.
+  const byRate = new Map();
+  for (const l of inv.lines || []) byRate.set(l.vatRateBps, (byRate.get(l.vatRateBps) || 0) + (l.vatCents || 0));
+  const pct = (bps) => `${(bps / 100).toString().replace('.', ',')}%`;
+  const vatRows = byRate.size > 1
+    ? [...byRate.entries()].sort((a, b) => b[0] - a[0]).map(([bps, cents]) => `<tr><td>BTW ${esc(pct(bps))}</td><td class="r">${money(cents, inv.currency)}</td></tr>`).join('')
+    : `<tr><td>BTW ${esc(rate)}</td><td class="r">${money(inv.vatCents, inv.currency)}</td></tr>`;
+  const payNote = inv.dueAt && !inv.paidAt && s.iban
+    ? `<p class="muted">Gelieve het totaalbedrag vóór ${esc(date(inv.dueAt))} over te maken naar ${esc(s.iban)} onder vermelding van ${esc(inv.number)}.</p>`
+    : '';
   const rows = (inv.lines || [])
     .map(
       (l) => `<tr><td>${esc(l.description)}</td><td class="r">${esc(l.quantity)}</td><td class="r">${money(l.netCents, inv.currency)}</td><td class="r">${(l.vatRateBps / 100).toString().replace('.', ',')}%</td><td class="r">${money(l.grossCents, inv.currency)}</td></tr>`
@@ -227,11 +239,12 @@ function renderInvoiceHtml(inv, timeZone = 'Europe/Amsterdam') {
   .cols{display:flex;justify-content:space-between;gap:24px} .tot td{border:0} .tot .b{font-weight:700}
   @media print{body{margin:0}}
 </style></head><body>
-<div class="cols"><div><h1>Factuur</h1><div class="muted">Factuurnummer: <strong>${esc(inv.number)}</strong><br>Factuurdatum: ${esc(date(inv.issuedAt))}${inv.dueAt && !inv.paidAt ? `<br>Vervaldatum: ${esc(date(inv.dueAt))}` : ''}${inv.paidAt ? `<br>Betaald op: ${esc(date(inv.paidAt))}` : ''}</div></div>
+<div class="cols"><div><h1>Factuur</h1><div class="muted">Factuurnummer: <strong>${esc(inv.number)}</strong>${inv.kind === 'MONTHLY' && inv.periodMonth ? `<br>Periode: ${esc(inv.periodMonth)}` : ''}<br>Factuurdatum: ${esc(date(inv.issuedAt))}${inv.dueAt && !inv.paidAt ? `<br>Vervaldatum: ${esc(date(inv.dueAt))}` : ''}${inv.paidAt ? `<br>Betaald op: ${esc(date(inv.paidAt))}` : ''}</div></div>
 <div class="r"><strong>${esc(s.name)}</strong>${s.tradeName ? `<br>${esc(s.tradeName)}` : ''}${addressLines(s.address).map((l) => `<br>${esc(l)}`).join('')}<br>KvK: ${esc(s.kvkNumber)}<br>BTW-id: ${esc(s.vatNumber)}${s.iban ? `<br>IBAN: ${esc(s.iban)}` : ''}</div></div>
 <p><strong>Factuur aan</strong><br>${esc(c.name)}${c.attn ? `<br>t.a.v. ${esc(c.attn)}` : ''}${addressLines(c.address).map((l) => `<br>${esc(l)}`).join('')}${c.kvkNumber ? `<br>KvK: ${esc(c.kvkNumber)}` : ''}${c.vatNumber ? `<br>BTW-id: ${esc(c.vatNumber)}` : ''}${c.email ? `<br>${esc(c.email)}` : ''}</p>
 <table><thead><tr><th>Omschrijving</th><th class="r">Aantal</th><th class="r">Excl. BTW</th><th class="r">BTW</th><th class="r">Incl. BTW</th></tr></thead><tbody>${rows}</tbody></table>
-<table class="tot" style="width:auto;margin-left:auto"><tr><td>Totaal excl. BTW</td><td class="r">${money(inv.netCents, inv.currency)}</td></tr><tr><td>BTW ${esc(rate)}</td><td class="r">${money(inv.vatCents, inv.currency)}</td></tr><tr class="b"><td class="b">Totaal incl. BTW</td><td class="r b">${money(inv.grossCents, inv.currency)}</td></tr></table>
+<table class="tot" style="width:auto;margin-left:auto"><tr><td>Totaal excl. BTW</td><td class="r">${money(inv.netCents, inv.currency)}</td></tr>${vatRows}<tr class="b"><td class="b">Totaal incl. BTW</td><td class="r b">${money(inv.grossCents, inv.currency)}</td></tr></table>
+${payNote}
 </body></html>`;
 }
 

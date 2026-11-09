@@ -49,6 +49,18 @@ systems and two content items. Tick them off in order. Run
       opening hours: the assistant answers only from these.
 - [ ] Ask it five real questions in Dutch and English, including one it cannot know (it should say so).
 
+## 4b. Road routing and monthly invoices
+
+- [ ] `GOOGLE_DISTANCE_MATRIX_API_KEY`: a Google Cloud key with the **Distance Matrix API** enabled,
+      restricted to the server's IP. Without it the day planner, dispatch legs and travel fee use
+      straight-line estimates. Check: "Plan the day" shows "Distances are real driving distances".
+      Optional: `REDIS_URL` shares the 14-day distance cache between API instances.
+- [ ] Run `npm run migrate` (adds `Invoice.kind`, `periodMonth`, `Booking.monthlyInvoiceId`).
+- [ ] KvK number, BTW-id and IBAN are set in Business settings (a monthly invoice needs the first two).
+- [ ] On staging: complete a few visits for a company account, wait for the month to end (or test
+      with last month's visits), open Business accounts > Invoices, check the preview, issue it,
+      open it, then open it in the company's portal. Mark it paid and check it leaves "Open".
+
 ## 5. Content the code cannot supply
 
 - [ ] **Logo**: replace `public/images/logo/todcleaning-logo.png` in `lady_frontend` with the final
@@ -87,5 +99,6 @@ script for the optional staff and booking checks), then walk this by hand once:
 
 - Slot availability is cached for a short time; newly approved leave can take a few minutes to
   disappear from the public slot list. Assigning a cleaner on leave is refused immediately.
-- Route estimates are straight-line distances, not road routing.
+- Drive times are free-flowing road times (no live traffic). A leg Google cannot route is estimated.
+- Monthly invoices cannot be corrected once issued: that needs credit notes, which are not built.
 - The cleaner mobile app is a separate project; the API it needs (including leave) is in place.

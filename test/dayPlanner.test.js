@@ -1,4 +1,4 @@
-const { planDay, planWithSavings, insertionCost, routeMeters, legMeters } = require('../src/lib/dayPlanner');
+const { planDay, planWithSavings, insertionCost, routeMeters, legMeters, legBetween } = require('../src/lib/dayPlanner');
 
 const T = (h, m = 0) => new Date(Date.UTC(2026, 10, 9, h, m));
 // Amsterdam Centraal, Zuid, and Schiphol-ish (far west) ~ real coordinates
@@ -77,5 +77,37 @@ describe('planDay', () => {
     const c = cleaners();
     planDay(c, [stop('j1', 12, 14, ZUID)]);
     expect(c[0].stops).toHaveLength(1);
+  });
+});
+
+describe('real road legs', () => {
+  const key = (p) => `${p.lat},${p.lng}`;
+  const table = (entries) => (a, b) => entries[`${key(a)}>${key(b)}`] || null;
+
+  test('a known leg replaces the estimate; unknown legs are still estimated', () => {
+    const leg = table({ [`${key(CENTRAL)}>${key(ZUID)}`]: { distanceMeters: 9000, durationSeconds: 1500 } });
+    expect(legBetween(CENTRAL, ZUID, leg)).toEqual({ meters: 9000, seconds: 1500, road: true });
+    expect(legBetween(ZUID, CENTRAL, leg).road).toBe(false);
+    expect(legMeters(CENTRAL, ZUID, leg)).toBe(9000);
+    expect(legBetween({ lat: null, lng: null }, CENTRAL, leg)).toBeNull();
+  });
+
+  test('real drive time can make a job that looked feasible impossible', () => {
+    const stops = [stop('a1', 8, 10, CENTRAL)];
+    const withGap = { ...stop('j2', 10, 12, ZUID), start: T(10, 20) }; // 20 minutes after the previous visit ends
+    expect(insertionCost(stops, withGap)).not.toBeNull(); // estimate: ~12 min drive fits a 20 min gap
+    const slow = () => ({ distanceMeters: 9000, durationSeconds: 45 * 60 });
+    expect(insertionCost(stops, withGap, slow)).toBeNull(); // real traffic: 45 min does not
+  });
+
+  test('added driving uses the real distances', () => {
+    const real = () => ({ distanceMeters: 5000, durationSeconds: 600 });
+    const r = planDay(
+      [{ id: 'A', stops: [stop('a1', 8, 10, CENTRAL)] }],
+      [stop('j1', 12, 14, ZUID)],
+      { leg: real }
+    );
+    expect(r.assignments[0].addedMeters).toBe(5000);
+    expect(r.totalMeters).toBe(5000);
   });
 });

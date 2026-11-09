@@ -8,6 +8,11 @@
  *   POST   /b2b-accounts/:customerId/members                   add one
  *   PUT    /b2b-accounts/:customerId/members/:memberId         change role / branches / details
  *   DELETE /b2b-accounts/:customerId/members/:memberId         switch access off
+ *   GET    /b2b-accounts/:customerId/invoices                  the company's monthly invoices
+ *   GET    /b2b-accounts/:customerId/invoices/preview?month=   what the month's invoice would bill, and what is left off
+ *   POST   /b2b-accounts/:customerId/invoices/monthly          issue the month's invoice { month: 'YYYY-MM' } (idempotent)
+ *   POST   /b2b-accounts/:customerId/invoices/:invoiceId/paid  record payment { paidAt? }
+ * Open an invoice with GET /invoices/:id/html (or /ubl) as for any other invoice.
  */
 const express = require('express');
 const { body } = require('express-validator');
@@ -16,6 +21,8 @@ const { authenticate, requireRole } = require('../../middleware/authenticate');
 const { scopeToBusiness } = require('../../middleware/scopeToBusiness');
 const validate = require('../../middleware/validate');
 const { success } = require('../../utils/response');
+
+const monthly = require('../invoices/monthlyInvoices.service');
 
 const router = express.Router();
 router.use(authenticate, scopeToBusiness, requireRole('BUSINESS_OWNER', 'BUSINESS_MANAGER'));
@@ -55,5 +62,20 @@ router.get('/:customerId/members', wrap((req) => service.listMembers(req.busines
 router.post('/:customerId/members', memberBody, validate, wrap((req) => service.createMember(req.businessId, req.params.customerId, req.body), 201));
 router.put('/:customerId/members/:memberId', memberBody, validate, wrap((req) => service.updateMember(req.businessId, req.params.customerId, req.params.memberId, req.body)));
 router.delete('/:customerId/members/:memberId', wrap((req) => service.removeMember(req.businessId, req.params.customerId, req.params.memberId)));
+
+router.get('/:customerId/invoices', wrap((req) => monthly.listMonthly(req.businessId, req.params.customerId)));
+router.get('/:customerId/invoices/preview', wrap((req) => monthly.previewMonthly(req.businessId, req.params.customerId, req.query.month)));
+router.post(
+  '/:customerId/invoices/monthly',
+  [body('month').matches(/^\d{4}-(0[1-9]|1[0-2])$/)],
+  validate,
+  wrap((req) => monthly.issueMonthly(req.businessId, req.params.customerId, req.body.month, req.user.id), 201)
+);
+router.post(
+  '/:customerId/invoices/:invoiceId/paid',
+  [body('paidAt').optional({ values: 'falsy' }).isISO8601()],
+  validate,
+  wrap((req) => monthly.markPaid(req.businessId, req.params.customerId, req.params.invoiceId, req.user.id, req.body.paidAt ? new Date(req.body.paidAt) : new Date()))
+);
 
 module.exports = router;

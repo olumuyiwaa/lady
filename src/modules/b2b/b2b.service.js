@@ -165,7 +165,7 @@ async function renderStatementHtml(businessId, customerId, month) {
   const rows = invoices
     .map(
       (i) =>
-        `<tr><td>${esc(i.number)}</td><td>${esc(date(i.issuedAt))}</td><td>${i.dueAt ? esc(date(i.dueAt)) : '—'}</td><td class="r">${money(i.grossCents, currency)}</td><td>${i.paidAt ? 'Betaald' : 'Open'}</td></tr>`
+        `<tr><td>${esc(i.number)}${i.kind === 'MONTHLY' ? ` (maandfactuur ${esc(i.periodMonth)})` : ''}</td><td>${esc(date(i.issuedAt))}</td><td>${i.dueAt ? esc(date(i.dueAt)) : '—'}</td><td class="r">${money(i.grossCents, currency)}</td><td>${i.paidAt ? 'Betaald' : 'Open'}</td></tr>`
     )
     .join('');
   return `<!doctype html>
@@ -177,7 +177,7 @@ async function renderStatementHtml(businessId, customerId, month) {
 <div class="muted">${esc(businessName)} voor ${esc(customer.companyName)}${customer.vatNumber ? ` · BTW-id ${esc(customer.vatNumber)}` : ''}</div>
 <table><thead><tr><th>Factuur</th><th>Datum</th><th>Vervaldatum</th><th class="r">Bedrag incl. BTW</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="5">Geen facturen in deze maand</td></tr>'}</tbody></table>
 <p><strong>Totaal gefactureerd:</strong> ${money(total, currency)}<br><strong>Nog te betalen:</strong> ${money(unpaid, currency)}</p>
-<p class="muted">Dit overzicht is geen factuur. De facturen zelf zijn te openen via het klantenportaal.</p>
+<p class="muted">Dit overzicht is geen factuur. De facturen zelf, ook de maandfactuur, zijn te openen via het klantenportaal.</p>
 </body></html>`;
 }
 

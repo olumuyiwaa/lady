@@ -66,6 +66,9 @@ function portalRoutesFor(resolveBusiness) {
   router.get('/b2b/summary', controller.b2bSummary);
   router.get('/b2b/export.csv', controller.b2bExportCsv);
   router.get('/b2b/statement/html', requirePortalAdmin, controller.b2bStatementHtml);
+  // The company's monthly invoices (company-wide, so admins only; branch managers never see invoices).
+  router.get('/b2b/invoices', requirePortalAdmin, controller.listB2bInvoices);
+  router.get('/b2b/invoices/:invoiceId/html', requirePortalAdmin, controller.getB2bInvoiceHtml);
   router.get('/b2b/quality', controller.b2bQuality);
   router.get('/b2b/quality.pdf', controller.b2bQualityPdf);
 

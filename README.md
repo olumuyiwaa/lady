@@ -74,6 +74,8 @@ Workers (run alongside the API in production):
 | Referrals | Admin-managed settings, abuse checks, reward promised at booking and issued when the booking completes (after a configurable hold). One reward per booking | `lib/referral.js`, `modules/referrals` |
 | Insights | Revenue, demand by weekday/hour, repeat rate, cancellations, per-cleaner rating and punctuality, plus plain-language findings | `lib/insights.js`, `GET /reports/insights?from=&to=` (default last 30 days, max range enforced) |
 
+| Road routing | Real driving distance and time (Google Distance Matrix) for the day planner, dispatch legs and travel fee. One batched request per plan, cached 14 days (memory, plus Redis when `REDIS_URL` is set). No key, or an API failure: straight line x 1.3 at 30 km/h, and the plan says `routing: 'estimate'` | `lib/distance.js` (`legMatrix`), `lib/dayPlanner.js`, `GOOGLE_DISTANCE_MATRIX_API_KEY` |
+| Monthly invoice | A real invoice (factuur) for a business account's month: next number in the gapless sequence, KvK and BTW-id of both parties, one line per visit (travel on its own line), VAT per rate, due date from the payment terms, IBAN. Only for a finished month, one per company and month, each visit billed once (visits already paid or with their own invoice are left off and listed). Staff issue it from Business accounts > Invoices; the company's admins open it in the portal. No credit notes yet | `modules/invoices/monthlyInvoices.service.js`, `/b2b-accounts/:id/invoices*`, `/portal/b2b/invoices` |
 | Leave | Cleaners request time off (`POST /cleaners/me/leave`); managers approve or reject (`/leave`) or record it directly. Approved leave blocks assignment and removes the cleaner from matching, the day planner and slot capacity. Approving returns the jobs that need reassigning | `modules/leave`, `lib/leave.js` |
 | Quality report | Per branch and month: rating, checklist completion, punctuality (check-in within 10 min of start), complaints. JSON and PDF in the customer's language | `lib/qualityReport.js`, `modules/b2b/quality.pdf.js`, `GET /portal/b2b/quality(.pdf)` |
 | Company team | A business account can add team members, each with their own login (one-time code to their own email/phone). ADMIN sees everything and manages the team; BRANCH_MANAGER sees only the chosen locations (bookings, complaints, spend, quality report), never invoices, referral or preferences. Access is checked server-side on every portal request and a switched-off member loses access at once | `lib/companyScope.js`, `modules/b2b/members.service.js`, `customerPortal.middleware.js`, `/portal/b2b/members` |
@@ -83,10 +85,11 @@ Workers (run alongside the API in production):
 
 | AI assistant | `POST /widget/assistant` answers visitor questions from the business's own services, prices, add-ons, areas, hours, cancellation policy, referral offer and FAQ (Anthropic API, `ANTHROPIC_API_KEY`). Stateless, rate limited, cannot book or see accounts. `assistantEnabled` in the storefront payload tells the site whether to show it | `modules/assistant` |
 
-Known limits: bookings created by admins never earn referral rewards; a branch can only be
+Known limits: credit notes (correcting an issued invoice) are not built; bookings created by admins never earn referral rewards; a branch can only be
 assigned to a team member after it has a booking (branches come from booked addresses);
-the day planner estimates driving from straight-line
-distance when addresses lack coordinates.
+the day planner estimates a leg (straight line x 1.3) when the routing key is missing, the
+API fails or an address has no coordinates; more than 40 distinct stops in one plan are estimated
+to keep the Google bill bounded. Drive times are free-flowing road times, not live traffic.
 
 ## Tests
 

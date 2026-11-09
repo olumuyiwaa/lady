@@ -1014,7 +1014,12 @@ model RecurringSchedule {
 }
 
 model Booking {
-  invoice Invoice?
+  // Two relations to Invoice (its own invoice, or a company's monthly one): both are named.
+  invoice Invoice? @relation("BookingInvoice")
+  // Set when this visit was billed on a company's monthly invoice (then it
+  // never gets a booking invoice of its own).
+  monthlyInvoiceId String?
+  monthlyInvoice   Invoice? @relation("MonthlyInvoice", fields: [monthlyInvoiceId], references: [id], onDelete: Restrict)
   id                      String             @id @default(cuid())
   businessId              String
   business                Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
@@ -1139,6 +1144,7 @@ model Booking {
   @@index([businessId])
   @@index([businessId, status])
   @@index([businessId, scheduledStart])
+  @@index([monthlyInvoiceId])
   @@index([paymentStatus])
 }
 
@@ -1654,10 +1660,18 @@ model Invoice {
   id         String   @id @default(cuid())
   businessId String
   business   Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  bookingId  String   @unique
-  booking    Booking  @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  // One invoice per booking (kind BOOKING), or one per company and month
+  // (kind MONTHLY: bookingId is null and the visits point back through
+  // Booking.monthlyInvoiceId).
+  bookingId  String?  @unique
+  booking    Booking? @relation("BookingInvoice", fields: [bookingId], references: [id], onDelete: Restrict)
   customerId String
   customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  kind            String    @default("BOOKING")
+  // 'YYYY-MM' of a MONTHLY invoice; at most one per company and month.
+  periodMonth     String?
+  monthlyBookings Booking[] @relation("MonthlyInvoice")
 
   sequence Int
   number   String
@@ -1681,6 +1695,7 @@ model Invoice {
 
   @@unique([businessId, sequence])
   @@unique([businessId, number])
+  @@unique([businessId, customerId, periodMonth])
   @@index([businessId, issuedAt])
   @@index([customerId])
 }

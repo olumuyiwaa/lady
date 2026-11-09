@@ -2,6 +2,11 @@
  * "Plan the day": proposes who should take each still-unassigned job on a date
  * so total driving is as low as possible, then applies the plan on request.
  * See lib/dayPlanner.js for the method. Nothing is changed until /apply.
+ *
+ * Driving between stops uses real road distance and time (Google Distance
+ * Matrix, cached) when GOOGLE_DISTANCE_MATRIX_API_KEY is set; any leg it cannot
+ * route is estimated. `routing` in the result says which: 'road', 'partial'
+ * or 'estimate'.
  */
 const prisma = require('../../config/database');
 const { planWithSavings } = require('../../lib/dayPlanner');
@@ -41,7 +46,7 @@ async function planForDate(businessId, dateStr) {
     }),
     prisma.cleanerProfile.findMany({ where: { businessId, status: 'ACTIVE' }, include: { user: { select: { firstName: true, lastName: true } } } }),
   ]);
-  if (jobs.length === 0) return { date: dateStr, jobs: 0, assignments: [], unassigned: [], totalKm: 0, naiveKm: 0, savedKm: 0 };
+  if (jobs.length === 0) return { date: dateStr, jobs: 0, routing: 'estimate', assignments: [], unassigned: [], totalKm: 0, naiveKm: 0, savedKm: 0 };
 
   const existing = await prisma.bookingAssignment.findMany({
     where: { cleanerId: { in: cleaners.map((c) => c.id) }, booking: { businessId, status: { not: 'CANCELLED' }, scheduledStart: { gte: start, lt: end } } },
@@ -59,10 +64,23 @@ async function planForDate(businessId, dateStr) {
     availability.set(j.id, new Set(free.map((c) => (c.cleaner || c).id)));
   }
 
+  // One batched lookup of every drive between the day's stops, then the planner
+  // reads it synchronously. A routing failure only means estimates.
+  const allStops = [...jobs.map(asStop), ...[...stopsBy.values()].flat()];
+  let matrix = { get: () => null, routed: 0 };
+  try {
+    matrix = await require('../../lib/distance').legMatrix(allStops);
+  } catch (e) {
+    /* estimate instead */
+  }
+  const located = new Set(allStops.filter((s) => s.lat != null && s.lng != null).map((s) => `${s.lat},${s.lng}`)).size;
+  const pairs = located * (located - 1);
+  const routing = matrix.routed === 0 ? 'estimate' : matrix.routed >= pairs ? 'road' : 'partial';
+
   const plan = planWithSavings(
     cleaners.map((c) => ({ id: c.id, stops: stopsBy.get(c.id) })),
     jobs.map(asStop),
-    { isAvailable: (cleanerId, jobId) => availability.get(jobId)?.has(cleanerId) }
+    { isAvailable: (cleanerId, jobId) => availability.get(jobId)?.has(cleanerId), leg: matrix.get }
   );
 
   const jobMap = new Map(jobs.map((j) => [j.id, j]));
@@ -76,6 +94,7 @@ async function planForDate(businessId, dateStr) {
   return {
     date: dateStr,
     jobs: jobs.length,
+    routing,
     assignments: plan.assignments.map((a) => ({
       bookingId: a.bookingId,
       cleanerId: a.cleanerId,
