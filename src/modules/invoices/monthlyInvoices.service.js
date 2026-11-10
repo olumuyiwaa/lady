@@ -98,6 +98,7 @@ async function previewMonthly(businessId, customerId, month, now = new Date()) {
   return {
     month: range.month,
     companyName: customer.companyName,
+    billingEmail: customer.billingEmail || customer.email || null,
     monthEnded: range.to.getTime() <= now.getTime(),
     taxIdentifiersSet: !!(business.kvkNumber && business.vatNumber),
     existingInvoiceId: existing ? existing.id : null,
@@ -237,7 +238,7 @@ async function issueMonthly(businessId, customerId, month, actorUserId, now = ne
   return created;
 }
 
-const LIST_FIELDS = { id: true, number: true, kind: true, periodMonth: true, creditsNumber: true, creditReason: true, creditedCents: true, creditedLines: true, issuedAt: true, dueAt: true, paidAt: true, netCents: true, vatCents: true, grossCents: true, currency: true };
+const LIST_FIELDS = { id: true, number: true, kind: true, periodMonth: true, creditsNumber: true, creditReason: true, creditedCents: true, creditedLines: true, issuedAt: true, dueAt: true, paidAt: true, netCents: true, vatCents: true, grossCents: true, currency: true, emailedAt: true, emailedTo: true };
 
 /** A company's monthly invoices and the credit notes against its invoices, newest first. */
 async function listMonthly(businessId, customerId, { limit = 36 } = {}) {

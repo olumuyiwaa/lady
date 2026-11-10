@@ -1688,6 +1688,10 @@ model Invoice {
   creditedLines    Int[]
   creditedCents    Int       @default(0)
 
+  // Last time this invoice was emailed to the customer, and where.
+  emailedAt DateTime?
+  emailedTo String?
+
   sequence Int
   number   String
 

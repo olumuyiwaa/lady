@@ -15,14 +15,14 @@ const messages = require('./messages');
 const whatsapp = require('./whatsapp');
 const { languageFor } = require('./i18n');
 
-async function notifyCustomer(recipient, key, vars = {}, { email = true, phone = true, html = false } = {}) {
+async function notifyCustomer(recipient, key, vars = {}, { email = true, phone = true, html = false, attachments } = {}) {
   const language = languageFor(recipient);
   const msg = messages.render(key, language, vars);
   const sent = { email: false, sms: false, whatsapp: false, language };
 
   if (email && recipient.email) {
     try {
-      await notificationClient.sendEmail({ to: recipient.email, subject: msg.subject, text: msg.text, ...(html ? { html: `<p>${msg.text}</p>` } : {}) });
+      await notificationClient.sendEmail({ to: recipient.email, subject: msg.subject, text: msg.text, ...(html ? { html: `<p>${msg.text}</p>` } : {}), ...(attachments && attachments.length ? { attachments } : {}) });
       sent.email = true;
     } catch (e) {
       logger.error(`failed to email ${key}`, e);

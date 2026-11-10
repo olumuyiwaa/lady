@@ -63,13 +63,21 @@ try {
   fcmApp = undefined;
 }
 
-async function _sendEmailNow({ to, subject, text, html, from, replyTo }) {
+/**
+ * attachments: [{ filename, content (base64 string), type }]. Mapped to each provider's shape.
+ * Base64 text (not Buffers) so the payload survives the notification queue as JSON.
+ */
+async function _sendEmailNow({ to, subject, text, html, from, replyTo, attachments }) {
   from = from || process.env.EMAIL_FROM || 'no-reply@todcleaning.nl';
   if (process.env.SENDGRID_API_KEY) {
     try {
       // await, so a SendGrid failure is caught here and falls through to SMTP
       // (returning the bare promise skipped the catch entirely).
-      return await sendgrid.send({ to, from, subject, text, html, ...(replyTo ? { replyTo } : {}) });
+      return await sendgrid.send({
+        to, from, subject, text, html,
+        ...(replyTo ? { replyTo } : {}),
+        ...(attachments && attachments.length ? { attachments: attachments.map((a) => ({ content: a.content, filename: a.filename, type: a.type, disposition: 'attachment' })) } : {}),
+      });
     } catch (e) {
       logger.error('sendGrid send failed, falling back to SMTP', e);
     }
@@ -80,7 +88,11 @@ async function _sendEmailNow({ to, subject, text, html, from, replyTo }) {
     return Promise.resolve();
   }
 
-  return transporter.sendMail({ from, to, subject, text, html, ...(replyTo ? { replyTo } : {}) });
+  return transporter.sendMail({
+    from, to, subject, text, html,
+    ...(replyTo ? { replyTo } : {}),
+    ...(attachments && attachments.length ? { attachments: attachments.map((a) => ({ filename: a.filename, content: a.content, encoding: 'base64', contentType: a.type })) } : {}),
+  });
 }
 
 async function _sendSmsNow({ to, body }) {

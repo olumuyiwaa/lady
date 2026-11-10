@@ -61,6 +61,8 @@ systems and two content items. Tick them off in order. Run
       with last month's visits), open Business accounts > Invoices, check the preview, issue it,
       open it, then open it in the company's portal. Mark it paid and check it leaves "Open".
 
+Invoices by email: needs `SENDGRID_API_KEY` (or SMTP). Each company needs a billing email (company details). Issue with the "Email it" box ticked, or use Email / Resend on the invoice row. Send one test invoice to yourself before the first real month.
+
 ## 5. Content the code cannot supply
 
 - [ ] **Logo**: replace `public/images/logo/todcleaning-logo.png` in `lady_frontend` with the final

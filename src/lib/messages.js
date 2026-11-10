@@ -120,10 +120,32 @@ const T = {
       text: ({ business, code, amount }) => `${business}: thanks for the referral! Your friend's first visit is done. Use code ${code} for ${amount} off your next booking.`,
     },
   },
+  invoiceIssued: {
+    vars: ['name', 'business', 'number', 'amount', 'due', 'link'],
+    nl: {
+      subject: ({ business, number }) => `${business}: factuur ${number}`,
+      text: ({ name, business, number, amount, due, link }) => `Hoi ${name},\n\nHierbij de factuur ${number} van ${business} voor ${amount}${due ? `, te betalen vóór ${due}` : ''}. De factuur (PDF) en een UBL-bestand voor uw boekhouding zitten in de bijlage. U vindt uw facturen ook in uw portaal: ${link}\n\nMet vriendelijke groet,\n${business}`,
+    },
+    en: {
+      subject: ({ business, number }) => `${business}: invoice ${number}`,
+      text: ({ name, business, number, amount, due, link }) => `Hi ${name},\n\nPlease find invoice ${number} from ${business} for ${amount}${due ? `, due by ${due}` : ''}. The invoice (PDF) and a UBL file for your bookkeeping are attached. You can also find your invoices in your portal: ${link}\n\nKind regards,\n${business}`,
+    },
+  },
+  creditNoteIssued: {
+    vars: ['name', 'business', 'number', 'invoice', 'amount', 'link'],
+    nl: {
+      subject: ({ business, number }) => `${business}: creditnota ${number}`,
+      text: ({ name, business, number, invoice, amount, link }) => `Hoi ${name},\n\nHierbij de creditnota ${number} van ${business} voor ${amount}, op factuur ${invoice}. De creditnota (PDF) en een UBL-bestand zitten in de bijlage. U vindt uw facturen en creditnota's ook in uw portaal: ${link}\n\nMet vriendelijke groet,\n${business}`,
+    },
+    en: {
+      subject: ({ business, number }) => `${business}: credit note ${number}`,
+      text: ({ name, business, number, invoice, amount, link }) => `Hi ${name},\n\nPlease find credit note ${number} from ${business} for ${amount}, against invoice ${invoice}. The credit note (PDF) and a UBL file are attached. You can also find your invoices and credit notes in your portal: ${link}\n\nKind regards,\n${business}`,
+    },
+  },
 };
 
 /** Keys that must never go over WhatsApp (security codes stay on SMS/email). */
-const NO_WHATSAPP = new Set(['accessCode', 'chatMessage']);
+const NO_WHATSAPP = new Set(['accessCode', 'chatMessage', 'invoiceIssued', 'creditNoteIssued']);
 
 function render(key, language, vars = {}) {
   const tpl = T[key];
