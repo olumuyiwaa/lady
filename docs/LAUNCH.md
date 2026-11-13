@@ -65,9 +65,8 @@ Invoices by email: needs `SENDGRID_API_KEY` (or SMTP). Each company needs a bill
 
 ## 5. Content the code cannot supply
 
-- [ ] **Logo**: replace `public/images/logo/todcleaning-logo.png` in `lady_frontend` with the final
-      high-resolution file (the current one is a placeholder). Check `logo.svg`, `logo-dark.svg`,
-      `logo-icon.svg` and `auth-logo.svg` too, and the favicon.
+- [x] **Logo**: final logo is in `lady_frontend` (`public/images/logo/*`, favicon and app icons). Still upload
+      it as the business logo in the dashboard (Website > Branding) so emails and PDFs use it too.
 - [ ] **Legal dates**: the Terms and Privacy pages carry an `effectiveDate` string
       (`"March 2021 — Updated for 2025"` in `messages/*.json`). Set it to the real effective and
       last-updated dates, have the texts checked against how Tod Cleaning Services actually works
