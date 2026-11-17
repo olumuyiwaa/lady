@@ -17,6 +17,7 @@
  *   POST /cleaner/bookings/:id/messages           { body }
  *   POST /cleaner/bookings/:id/photos/upload-url  { stage, contentType?, filename? }
  *   POST /cleaner/bookings/:id/photos             { stage, storageKey }
+ *   (GET /:id returns photos[].viewUrl, a signed 1-hour image URL)
  */
 
 const express = require('express');
@@ -116,11 +117,31 @@ router.get('/:id', async (req, res, next) => {
       err.status = 404;
       throw err;
     }
-    return success(res, 200, booking);
+    return success(res, 200, await withPhotoViewUrls(booking));
   } catch (err) {
     next(err);
   }
 });
+
+/**
+ * Adds a short-lived `viewUrl` to each job photo so the app can show
+ * thumbnails. Storage is private, so the URL is signed (1 hour). A failure
+ * to sign one photo never fails the request; that photo just has no URL.
+ */
+async function withPhotoViewUrls(booking) {
+  if (!booking.photos || booking.photos.length === 0) return booking;
+  const { getSignedDownloadUrl } = require('../../config/storage');
+  const photos = await Promise.all(
+    booking.photos.map(async (p) => {
+      try {
+        return { ...p, viewUrl: await getSignedDownloadUrl(p.storageKey, 3600) };
+      } catch (_) {
+        return { ...p, viewUrl: null };
+      }
+    })
+  );
+  return { ...booking, photos };
+}
 
 /**
  * POST /bookings/:id/check-in
