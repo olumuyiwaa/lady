@@ -23,13 +23,18 @@ function calculateBase(service, { sqft, rooms, bathrooms, customDurationMinutes 
   const model = service.pricingModel || 'FLAT';
   let base = service.basePriceCents || 0;
   let estimatedMinutes = service.estimatedMinutes || 60;
+  // What the size-based part of the price was made of, so the booking page can
+  // show "4 rooms x rate" instead of an unexplained total.
+  let perUnit = null;
 
   if (model === 'PER_SQFT') {
     const per = rates.perSqftCents != null ? rates.perSqftCents : DEFAULTS.perSqftCents;
     base = Math.round((service.basePriceCents || 0) + (Number(sqft || 0) * per));
+    perUnit = { kind: 'sqft', units: Number(sqft || 0), rateCents: per };
   } else if (model === 'PER_ROOM') {
     const per = rates.perRoomCents != null ? rates.perRoomCents : DEFAULTS.perRoomCents;
     base = Math.round((service.basePriceCents || 0) + (Number(rooms || 0) * per));
+    perUnit = { kind: 'room', units: Number(rooms || 0), rateCents: per };
   } else if (model === 'HOURLY') {
     const hourly = service.basePriceCents || 0; // treat base as hourly rate
     const minutes = Number(customDurationMinutes || service.estimatedMinutes || 60);
@@ -40,7 +45,7 @@ function calculateBase(service, { sqft, rooms, bathrooms, customDurationMinutes 
     base = service.basePriceCents || 0;
   }
 
-  return { base, estimatedMinutes };
+  return { base, estimatedMinutes, perUnit };
 }
 
 function applyFrequencyDiscount(priceCents, frequency) {
@@ -74,7 +79,7 @@ async function calculateQuote(service, payload = {}) {
     perRoomCents: bp && bp.perRoomCents != null ? bp.perRoomCents : undefined,
   };
 
-  const { base, estimatedMinutes: baseMinutes } = calculateBase(service, payload, rates);
+  const { base, estimatedMinutes: baseMinutes, perUnit } = calculateBase(service, payload, rates);
   const { addOnTotal, extraMinutes } = sumAddOnData(service, addOnIds);
 
   const estimatedMinutes = baseMinutes + extraMinutes;
@@ -167,6 +172,8 @@ async function calculateQuote(service, payload = {}) {
 
   const breakdown = {
     base,
+    basePriceCents: service.basePriceCents || 0,
+    perUnit,
     addOnTotal,
     frequency: frequency || null,
     travelFeeCents: travelFee.cents,
