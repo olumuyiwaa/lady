@@ -176,6 +176,7 @@ async function calculateQuote(service, payload = {}) {
     perUnit,
     addOnTotal,
     frequency: frequency || null,
+    frequencyDiscounts: freqDisc,
     travelFeeCents: travelFee.cents,
     travelDistanceMeters: travelFee.distanceMeters,
     total,
