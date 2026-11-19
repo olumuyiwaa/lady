@@ -13,9 +13,32 @@ router.get('/', controller.list);
 router.post(
 	'/',
 	requireRole('BUSINESS_OWNER', 'BUSINESS_MANAGER'),
-	[body('customerId').notEmpty(), body('serviceId').notEmpty(), body('scheduledStart').notEmpty()],
+	[
+		body('customerId').notEmpty(), body('serviceId').notEmpty(), body('scheduledStart').notEmpty(),
+		body('rooms').optional({ nullable: true }).isInt({ min: 0, max: 50 }).toInt(),
+		body('bathrooms').optional({ nullable: true }).isInt({ min: 0, max: 50 }).toInt(),
+		body('sqft').optional({ nullable: true }).isInt({ min: 0, max: 100000 }).toInt(),
+		body('addOnQuantities').optional({ nullable: true }).isObject(),
+		body('property').optional({ nullable: true }).isObject(),
+	],
 	validate,
 	controller.create
+);
+
+// Staff price preview for the new-booking form (registered before /:id).
+router.post(
+	'/quote',
+	requireRole('BUSINESS_OWNER', 'BUSINESS_MANAGER'),
+	[
+		body('serviceId').notEmpty(),
+		body('rooms').optional({ nullable: true }).isInt({ min: 0, max: 50 }).toInt(),
+		body('bathrooms').optional({ nullable: true }).isInt({ min: 0, max: 50 }).toInt(),
+		body('sqft').optional({ nullable: true }).isInt({ min: 0, max: 100000 }).toInt(),
+		body('addOnQuantities').optional({ nullable: true }).isObject(),
+		body('property').optional({ nullable: true }).isObject(),
+	],
+	validate,
+	controller.quote
 );
 
 // Recurring must be registered before /:id to avoid route capture

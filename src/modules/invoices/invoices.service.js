@@ -78,7 +78,7 @@ async function issueForBooking(businessId, bookingId, actorUserId) {
   }
 
   const address = await prisma.businessAddress.findFirst({ where: { businessId }, orderBy: { createdAt: 'asc' } });
-  const rateBps = vatRateFor(booking.service, b);
+  const rateBps = vatRateFor(booking.service, b, booking.customer);
   const totals = splitGross(booking.quotedPriceCents, rateBps);
   const lines = buildLines(booking, rateBps, totals);
   const timeZone = b.timezone || 'Europe/Amsterdam';

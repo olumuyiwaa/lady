@@ -112,6 +112,7 @@ const PATCHABLE_BUSINESS_FIELDS = [
   'vatNumber',
   'invoiceIban',
   'vatRateBps',
+  'vatRateBusinessBps',
   // Contact details (contactEmail is private - see schema.prisma)
   'contactEmail',
   'contactPhone',
@@ -200,10 +201,11 @@ async function updateBusiness(businessId, patch) {
     if (cleared(data.invoiceIban)) data.invoiceIban = null;
     else if (!(data.invoiceIban = normalizeIban(data.invoiceIban))) throw invalid('invoiceIban must be a valid IBAN');
   }
-  if ('vatRateBps' in data) {
-    const n = Number(data.vatRateBps);
-    if (!Number.isInteger(n) || n < 0 || n > 3000) throw invalid('vatRateBps must be a whole number of basis points between 0 and 3000 (2100 = 21%)');
-    data.vatRateBps = n;
+  for (const key of ['vatRateBps', 'vatRateBusinessBps']) {
+    if (!(key in data)) continue;
+    const n = Number(data[key]);
+    if (!Number.isInteger(n) || n < 0 || n > 3000) throw invalid(`${key} must be a whole number of basis points between 0 and 3000 (1200 = 12%)`);
+    data[key] = n;
   }
 
   if ('preferredPaymentCollection' in data) {

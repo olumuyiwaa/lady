@@ -72,7 +72,7 @@ async function findMonthBookings(businessId, customerId, range) {
       status: { not: 'CANCELLED' },
       scheduledStart: { gte: range.from, lt: range.to },
     },
-    include: { service: true, invoice: { select: { id: true } } },
+    include: { service: true, customer: true, invoice: { select: { id: true } } },
     orderBy: { scheduledStart: 'asc' },
     take: MAX_VISITS + 1,
   });
@@ -112,7 +112,7 @@ async function previewMonthly(businessId, customerId, month, now = new Date()) {
 function buildMonthlyLines(bookings, business, timeZone) {
   const lines = [];
   for (const b of bookings) {
-    const rate = vatRateFor(b.service, business);
+    const rate = vatRateFor(b.service, business, b.customer);
     const totals = splitGross(b.quotedPriceCents, rate);
     const own = buildLines(b, rate, totals);
     own.forEach((l, i) => {

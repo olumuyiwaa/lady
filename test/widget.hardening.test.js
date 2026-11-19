@@ -22,6 +22,9 @@ jest.mock('../src/config/logger', () => ({ info: jest.fn(), warn: jest.fn(), err
 jest.mock('../src/lib/scheduler', () => ({ findAvailableCleaners: jest.fn() }));
 jest.mock('../src/lib/cache', () => ({ get: jest.fn().mockResolvedValue(null), set: jest.fn() }));
 jest.mock('../src/lib/pricing', () => ({
+  // Real add-on helpers, mocked pricing.
+  addOnQuantity: jest.requireActual('../src/lib/pricing').addOnQuantity,
+  addOnSnapshot: jest.requireActual('../src/lib/pricing').addOnSnapshot,
   calculateQuote: jest.fn(),
   computeDepositCents: jest.fn().mockResolvedValue(0),
 }));

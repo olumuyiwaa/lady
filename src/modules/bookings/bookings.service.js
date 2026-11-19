@@ -95,10 +95,56 @@ function travelFeeFields(quote) {
   return { travelFeeCents: cents, travelDistanceMeters: quote.breakdown.travelDistanceMeters ?? null };
 }
 
+/**
+ * Everything the booking is priced from (home size, add-on quantities, priced
+ * property answers) and what is stored for it. Shared by the dashboard price
+ * preview and createBooking so staff see the number that gets booked.
+ * Unanswered property fields are skipped (staff may not know yet); wrong
+ * answers are rejected.
+ */
+async function priceDashboardBooking(businessId, service, input) {
+  const { sqft, rooms, bathrooms, addOnIds = [], addOnQuantities, property, frequency, couponCode, latitude, longitude } = input;
+  const pricing = require('../../lib/pricing');
+  const propertyPricing = require('../../lib/propertyPricing');
+  const quantities = addOnQuantities && typeof addOnQuantities === 'object' && !Array.isArray(addOnQuantities) ? addOnQuantities : undefined;
+  const prop = await propertyPricing.resolveForBusiness(businessId, service.id, property, { partial: true });
+  const quote = await pricing.calculateQuote(service, {
+    businessId, sqft, rooms, bathrooms, addOnIds, addOnQuantities: quantities,
+    propertyTotalCents: prop.totalCents, propertyMinutes: prop.extraMinutes, propertyItems: prop.items,
+    frequency, customDurationMinutes: service.estimatedMinutes, couponCode, latitude, longitude,
+  });
+  const addOns = pricing.addOnSnapshot(service, addOnIds, quantities);
+  const homeDetails = Object.fromEntries(
+    Object.entries({ rooms, bathrooms, sqft, frequency }).filter(([, v]) => v !== undefined && v !== null && v !== '')
+  );
+  if (prop.items.length) homeDetails.property = prop.items;
+  return { quote, addOns, homeDetails };
+}
+
+/** Staff price preview for the dashboard "new booking" form. */
+async function quoteBooking(businessId, input) {
+  const service = await prisma.service.findFirst({ where: { id: input.serviceId, businessId }, include: { addOns: true } });
+  if (!service) {
+    const err = new Error('Service not found');
+    err.status = 404;
+    throw err;
+  }
+  const { quote, addOns } = await priceDashboardBooking(businessId, service, input);
+  // Prices include BTW; the rate depends on whether the customer is a home or a business.
+  const [business, customer] = await Promise.all([
+    prisma.business.findUnique({ where: { id: businessId }, select: { vatRateBps: true, vatRateBusinessBps: true } }),
+    input.customerId ? prisma.customer.findFirst({ where: { id: input.customerId, businessId }, select: { companyName: true } }) : null,
+  ]);
+  const { vatRateFor, splitGross } = require('../../lib/vat');
+  const vat = splitGross(quote.priceCents, vatRateFor(service, business, customer));
+  const tax = { pricesIncludeVat: true, vatRateBps: vat.vatRateBps, vatCents: vat.vatCents, netCents: vat.netCents };
+  return { priceCents: quote.priceCents, estimatedMinutes: quote.breakdown.estimatedMinutes, breakdown: quote.breakdown, addOns, coupon: quote.coupon, tax };
+}
+
 async function createBooking(businessId, actorUserId, payload) {
   const {
-    customerId, serviceId, addressLine1, addressLine2, city, state, latitude, longitude,
-    scheduledStart, sqft, rooms, addOnIds, frequency, couponCode,
+    customerId, serviceId, addressLine1, addressLine2, city, state, postalCode, latitude, longitude,
+    scheduledStart, couponCode,
     accessCode, keyLocation, parkingInstructions, petNotes, specialInstructions,
   } = payload;
   const service = await prisma.service.findFirst({ where: { id: serviceId, businessId }, include: { addOns: true } });
@@ -113,8 +159,13 @@ async function createBooking(businessId, actorUserId, payload) {
     err.status = 404;
     throw err;
   }
-  const pricing = require('../../lib/pricing');
-  const quote = await pricing.calculateQuote(service, { businessId, sqft, rooms, addOnIds, frequency, customDurationMinutes: service.estimatedMinutes, couponCode, latitude, longitude });
+  const { quote, addOns, homeDetails } = await priceDashboardBooking(businessId, service, payload);
+  // What was chosen, frozen on the booking like web bookings (empty = nothing to store).
+  const chosen = {
+    postalCode: postalCode || null,
+    addOns: addOns.length ? addOns : undefined,
+    homeDetails: Object.keys(homeDetails).length ? homeDetails : undefined,
+  };
 
   const start = new Date(scheduledStart);
   const end = new Date(start.getTime() + (quote.breakdown.estimatedMinutes || service.estimatedMinutes) * 60 * 1000);
@@ -143,7 +194,7 @@ async function createBooking(businessId, actorUserId, payload) {
         }
       }
 
-      const b = await tx.booking.create({ data: { businessId, customerId, serviceId, addressLine1, addressLine2, city, state, latitude, longitude, accessCode, keyLocation, parkingInstructions, petNotes, specialInstructions, scheduledStart: start, scheduledEnd: end, quotedPriceCents: quote.priceCents, ...travelFeeFields(quote), status: 'REQUESTED', couponId: coupon.id } });
+      const b = await tx.booking.create({ data: { businessId, customerId, serviceId, addressLine1, addressLine2, city, state, latitude, longitude, accessCode, keyLocation, parkingInstructions, petNotes, specialInstructions, ...chosen, scheduledStart: start, scheduledEnd: end, quotedPriceCents: quote.priceCents, ...travelFeeFields(quote), status: 'REQUESTED', couponId: coupon.id } });
 
       // attempt to increment redeemedCount with maxRedemptions enforcement
       if (coupon.maxRedemptions) {
@@ -164,7 +215,7 @@ async function createBooking(businessId, actorUserId, payload) {
     return booking;
   }
 
-  const booking = await prisma.booking.create({ data: { businessId, customerId, serviceId, addressLine1, addressLine2, city, state, latitude, longitude, accessCode, keyLocation, parkingInstructions, petNotes, specialInstructions, scheduledStart: start, scheduledEnd: end, quotedPriceCents: quote.priceCents, ...travelFeeFields(quote), status: 'REQUESTED' } });
+  const booking = await prisma.booking.create({ data: { businessId, customerId, serviceId, addressLine1, addressLine2, city, state, latitude, longitude, accessCode, keyLocation, parkingInstructions, petNotes, specialInstructions, ...chosen, scheduledStart: start, scheduledEnd: end, quotedPriceCents: quote.priceCents, ...travelFeeFields(quote), status: 'REQUESTED' } });
 
   await audit({ businessId, actorUserId, action: 'BOOKING_CREATED', entityType: 'Booking', entityId: booking.id });
   await notifications.notifyBookingCreated(businessId, booking);
@@ -974,6 +1025,7 @@ module.exports = {
   listBookings,
   getBookingById,
   createBooking,
+  quoteBooking,
   updateBooking,
   assignBooking,
   markPaymentReceived,

@@ -228,4 +228,12 @@ async function computeDepositCents(businessId, priceCents) {
   return 0;
 }
 
-module.exports = { calculateQuote, computeDepositCents, addOnQuantity };
+/** Frozen copy of the chosen add-ons (with how many) for a booking record. */
+function addOnSnapshot(service, addOnIds = [], quantities) {
+  return (service.addOns || [])
+    .map((a) => ({ a, quantity: addOnQuantity(a, addOnIds, quantities) }))
+    .filter((x) => x.quantity > 0)
+    .map(({ a, quantity }) => ({ id: a.id, name: a.name, priceCents: a.priceCents, extraMinutes: a.extraMinutes, quantity }));
+}
+
+module.exports = { calculateQuote, computeDepositCents, addOnQuantity, addOnSnapshot };

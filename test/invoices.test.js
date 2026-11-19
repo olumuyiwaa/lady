@@ -33,7 +33,8 @@ describe('VAT maths (prices are VAT-inclusive)', () => {
   test('service override beats business default beats platform default', () => {
     expect(vatRateFor({ vatRateBps: 900 }, { vatRateBps: 2100 })).toBe(900);
     expect(vatRateFor({ vatRateBps: null }, { vatRateBps: 0 })).toBe(0);
-    expect(vatRateFor({}, {})).toBe(2100);
+    expect(vatRateFor({}, {})).toBe(900);
+    expect(vatRateFor({}, {}, { companyName: 'Acme BV' })).toBe(1200);
   });
 });
 

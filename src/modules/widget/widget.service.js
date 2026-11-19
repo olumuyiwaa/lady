@@ -468,10 +468,7 @@ async function quote(businessId, {
   const vat = splitGross(quote.priceCents, vatRateFor(service, taxBusiness));
 
   // Frozen copy of the selected add-ons (with how many) for the booking record.
-  const chosenAddOns = service.addOns
-    .map((a) => ({ a, quantity: pricing.addOnQuantity(a, addOnIds || [], quantities) }))
-    .filter((x) => x.quantity > 0)
-    .map(({ a, quantity }) => ({ id: a.id, name: a.name, priceCents: a.priceCents, extraMinutes: a.extraMinutes, quantity }));
+  const chosenAddOns = pricing.addOnSnapshot(service, addOnIds || [], quantities);
   return {
     serviceId,
     addOnIds: chosenAddOns.map((x) => x.id),

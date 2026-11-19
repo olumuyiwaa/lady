@@ -19,6 +19,14 @@ async function create(req, res, next) {
   }
 }
 
+async function quote(req, res, next) {
+  try {
+    return success(res, 200, await service.quoteBooking(req.businessId, req.body || {}));
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function get(req, res, next) {
   try {
     const booking = await service.getBookingById(req.businessId, req.params.id, req.user);
@@ -67,7 +75,7 @@ async function complete(req, res, next) {
   }
 }
 
-module.exports = { list, create, get, update, assign, confirm, complete };
+module.exports = { list, create, quote, get, update, assign, confirm, complete };
 
 async function createRecurring(req, res, next) {
   try {

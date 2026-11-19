@@ -171,7 +171,11 @@ model Business {
   kvkNumber  String?
   vatNumber  String?
   invoiceIban String?
-  vatRateBps Int     @default(2100)
+  // BTW (VAT) rate in basis points. Prices are VAT-inclusive, so this only decides
+  // how much of the total is reported as BTW. vatRateBps is for homes (private
+  // customers), vatRateBusinessBps for business (company) customers.
+  vatRateBps Int     @default(900)
+  vatRateBusinessBps Int @default(1200)
 
   invoices       Invoice[]
   invoiceCounter InvoiceCounter?
