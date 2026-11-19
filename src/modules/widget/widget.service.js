@@ -396,6 +396,7 @@ async function quote(businessId, {
   addOnIds = [],
   addOnQuantities,
   property,
+  strictProperty = false,
   latitude,
   longitude,
   postalCode,
@@ -426,7 +427,7 @@ async function quote(businessId, {
   // Quantities win over the plain id list. Either way the ids that end up
   // charged are the ones with a quantity above zero.
   const quantities = addOnQuantities && typeof addOnQuantities === 'object' && !Array.isArray(addOnQuantities) ? addOnQuantities : undefined;
-  const prop = await propertyPricing.resolveForBusiness(businessId, serviceId, property);
+  const prop = await propertyPricing.resolveForBusiness(businessId, serviceId, property, { partial: !strictProperty });
   const quote = await pricing.calculateQuote(service, {
     businessId,
     addOnIds,
@@ -617,7 +618,7 @@ async function submitBooking(businessId, payload) {
   // used to omit rooms/bathrooms/sqft/frequency, so per-room and per-sqft
   // services were booked at the base price whatever the quote said.
   const q = await quote(businessId, {
-    serviceId, addOnIds, addOnQuantities, property, scheduledStart, couponCode, giftCardCode,
+    serviceId, addOnIds, addOnQuantities, property, strictProperty: true, scheduledStart, couponCode, giftCardCode,
     latitude: payload.latitude, longitude: payload.longitude, postalCode, addressLine1, city,
     rooms, bathrooms, sqft, frequency,
   });

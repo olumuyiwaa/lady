@@ -46,3 +46,11 @@ describe('add-on quantity', () => {
     expect(addOnQuantity(a, [], { a: -4 })).toBe(0);
   });
 });
+
+describe('partial (live preview) mode', () => {
+  test('skips unanswered required fields but still rejects bad answers', () => {
+    const r = pp.resolve([count, choice], 's', { t: 2 }, { partial: true });
+    expect(r.items.map((i) => i.fieldId)).toEqual(['t']);
+    expect(() => pp.resolve([count], 's', { t: 99 }, { partial: true })).toThrow(/from 0 to 5/);
+  });
+});

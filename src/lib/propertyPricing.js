@@ -18,11 +18,12 @@ const optionsOf = (f) => (Array.isArray(f.options) ? f.options : []);
 /**
  * Prices the customer's answers. `raw` is { [fieldId]: number | optionLabel }.
  * Strict (booking form): a required field with no answer, a number outside the
- * range, or an unknown choice is a 422. Lenient (recurring visits re-priced
+ * range, or an unknown choice is a 422. `partial` (live price preview) only
+ * skips unanswered fields; wrong answers still fail. Lenient (recurring visits re-priced
  * from an old snapshot): bad or missing answers fall back to the default / the
  * first option, so a changed config never stops a standing booking.
  */
-function resolve(fields, serviceId, raw, { lenient = false } = {}) {
+function resolve(fields, serviceId, raw, { lenient = false, partial = false } = {}) {
   const answers = raw && typeof raw === 'object' ? raw : {};
   const items = [];
   let totalCents = 0;
@@ -37,7 +38,7 @@ function resolve(fields, serviceId, raw, { lenient = false } = {}) {
       let opt = empty ? undefined : opts.find((o) => o.label === v);
       if (!opt) {
         if (!empty && !lenient) throw httpError(422, `Invalid choice for: ${f.label}`);
-        if (empty && f.required && !lenient) throw httpError(422, `Please complete: ${f.label}`);
+        if (empty && f.required && !lenient && !partial) throw httpError(422, `Please complete: ${f.label}`);
         if (!lenient) continue; // optional and unanswered
         opt = opts[0];
         if (!opt) continue;
@@ -55,7 +56,7 @@ function resolve(fields, serviceId, raw, { lenient = false } = {}) {
     if (!Number.isInteger(n) || n < f.minValue || n > f.maxValue) {
       if (!lenient) {
         if (empty) {
-          if (f.required) throw httpError(422, `Please complete: ${f.label}`);
+          if (f.required && !partial) throw httpError(422, `Please complete: ${f.label}`);
           continue;
         }
         throw httpError(422, `${f.label} must be a whole number from ${f.minValue} to ${f.maxValue}`);
