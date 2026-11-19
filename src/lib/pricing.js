@@ -7,11 +7,28 @@ const DEFAULTS = {
   frequencyDiscounts: { WEEKLY: 0.10, BIWEEKLY: 0.05, MONTHLY: 0.0 },
 };
 
-function sumAddOnData(service, selectedAddOnIds = []) {
+/**
+ * How many of each add-on were chosen: from `quantities` ({ id: n }) when given,
+ * otherwise 1 for every id. Clamped to 1..maxQuantity, so a tampered request
+ * can never buy more than the business allows.
+ */
+function addOnQuantity(addOn, selectedAddOnIds = [], quantities) {
+  const wanted = quantities && quantities[addOn.id] !== undefined
+    ? Math.floor(Number(quantities[addOn.id]))
+    : (selectedAddOnIds.includes(addOn.id) ? 1 : 0);
+  if (!Number.isFinite(wanted) || wanted <= 0) return 0;
+  return Math.min(wanted, Math.max(1, addOn.maxQuantity || 1));
+}
+
+function sumAddOnData(service, selectedAddOnIds = [], quantities) {
   if (!service || !service.addOns) return { addOnTotal: 0, extraMinutes: 0 };
-  const selected = service.addOns.filter(a => selectedAddOnIds.includes(a.id));
-  const addOnTotal = selected.reduce((s, a) => s + (a.priceCents || 0), 0);
-  const extraMinutes = selected.reduce((s, a) => s + (a.extraMinutes || 0), 0);
+  let addOnTotal = 0;
+  let extraMinutes = 0;
+  for (const a of service.addOns) {
+    const qty = addOnQuantity(a, selectedAddOnIds, quantities);
+    addOnTotal += (a.priceCents || 0) * qty;
+    extraMinutes += (a.extraMinutes || 0) * qty;
+  }
   return { addOnTotal, extraMinutes };
 }
 
@@ -55,7 +72,7 @@ function applyFrequencyDiscount(priceCents, frequency) {
 }
 
 async function calculateQuote(service, payload = {}) {
-  const { businessId, addOnIds = [], frequency, couponCode, giftCardCode, latitude, longitude } = payload;
+  const { businessId, addOnIds = [], addOnQuantities, propertyTotalCents = 0, propertyMinutes = 0, propertyItems, frequency, couponCode, giftCardCode, latitude, longitude } = payload;
   let couponInfo;
   let giftCardInfo;
 
@@ -80,11 +97,11 @@ async function calculateQuote(service, payload = {}) {
   };
 
   const { base, estimatedMinutes: baseMinutes, perUnit } = calculateBase(service, payload, rates);
-  const { addOnTotal, extraMinutes } = sumAddOnData(service, addOnIds);
+  const { addOnTotal, extraMinutes } = sumAddOnData(service, addOnIds, addOnQuantities);
 
-  const estimatedMinutes = baseMinutes + extraMinutes;
+  const estimatedMinutes = baseMinutes + extraMinutes + propertyMinutes;
 
-  let total = Math.max(0, base + addOnTotal);
+  let total = Math.max(0, base + addOnTotal + propertyTotalCents);
 
   // apply business-configured frequency discounts when available
   let freqDisc = DEFAULTS.frequencyDiscounts;
@@ -175,6 +192,8 @@ async function calculateQuote(service, payload = {}) {
     basePriceCents: service.basePriceCents || 0,
     perUnit,
     addOnTotal,
+    propertyTotalCents,
+    property: propertyItems || [],
     frequency: frequency || null,
     frequencyDiscounts: freqDisc,
     travelFeeCents: travelFee.cents,
@@ -209,4 +228,4 @@ async function computeDepositCents(businessId, priceCents) {
   return 0;
 }
 
-module.exports = { calculateQuote, computeDepositCents };
+module.exports = { calculateQuote, computeDepositCents, addOnQuantity };

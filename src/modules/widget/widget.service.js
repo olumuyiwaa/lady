@@ -24,6 +24,8 @@ const logger = require('../../config/logger');
 const { getZonedParts, zonedWallTimeToUtc, advanceRunDate } = require('../../utils/timezone');
 const { geocodeNl } = require('../../lib/geocode');
 const bookingQuestions = require('../bookingQuestions/bookingQuestions.service');
+const propertyFields = require('../propertyFields/propertyFields.service');
+const propertyPricing = require('../../lib/propertyPricing');
 
 const SLOT_STEP_MINUTES = 30;
 const DEFAULT_MIN_NOTICE_HOURS = 2;
@@ -315,11 +317,14 @@ async function getStorefront(businessId) {
 
   // The business's own booking-form questions (empty array when none).
   const questions = await bookingQuestions.listPublic(businessId);
+  // Priced property fields (counts and choices) asked on the booking form.
+  const propertyFieldList = await propertyFields.listPublic(businessId);
 
   return {
     business: toPublicBusiness(business),
     services,
     questions,
+    propertyFields: propertyFieldList,
     onboardingComplete,
     assistantEnabled: require('../assistant/assistant.service').enabled(),
     payment: {
@@ -389,6 +394,8 @@ async function checkServiceArea(businessId, { postalCode } = {}) {
 async function quote(businessId, {
   serviceId,
   addOnIds = [],
+  addOnQuantities,
+  property,
   latitude,
   longitude,
   postalCode,
@@ -416,9 +423,17 @@ async function quote(businessId, {
   }
 
   const pricing = require('../../lib/pricing');
+  // Quantities win over the plain id list. Either way the ids that end up
+  // charged are the ones with a quantity above zero.
+  const quantities = addOnQuantities && typeof addOnQuantities === 'object' && !Array.isArray(addOnQuantities) ? addOnQuantities : undefined;
+  const prop = await propertyPricing.resolveForBusiness(businessId, serviceId, property);
   const quote = await pricing.calculateQuote(service, {
     businessId,
     addOnIds,
+    addOnQuantities: quantities,
+    propertyTotalCents: prop.totalCents,
+    propertyMinutes: prop.extraMinutes,
+    propertyItems: prop.items,
     latitude: coords.latitude,
     longitude: coords.longitude,
     scheduledStart,
@@ -451,14 +466,16 @@ async function quote(businessId, {
   const taxBusiness = await prisma.business.findUnique({ where: { id: businessId }, select: { vatRateBps: true } });
   const vat = splitGross(quote.priceCents, vatRateFor(service, taxBusiness));
 
-  const chosen = new Set(addOnIds || []);
+  // Frozen copy of the selected add-ons (with how many) for the booking record.
+  const chosenAddOns = service.addOns
+    .map((a) => ({ a, quantity: pricing.addOnQuantity(a, addOnIds || [], quantities) }))
+    .filter((x) => x.quantity > 0)
+    .map(({ a, quantity }) => ({ id: a.id, name: a.name, priceCents: a.priceCents, extraMinutes: a.extraMinutes, quantity }));
   return {
     serviceId,
-    addOnIds,
-    // Frozen copy of the selected add-ons for the booking record.
-    addOns: service.addOns
-      .filter((a) => chosen.has(a.id))
-      .map((a) => ({ id: a.id, name: a.name, priceCents: a.priceCents, extraMinutes: a.extraMinutes })),
+    addOnIds: chosenAddOns.map((x) => x.id),
+    addOns: chosenAddOns,
+    property: prop.items,
     latitude: coords.latitude,
     longitude: coords.longitude,
     priceCents: quote.priceCents,
@@ -492,6 +509,8 @@ function buildBookingData({ businessId, customerId, serviceId, payload, q, start
   const homeDetails = Object.fromEntries(
     Object.entries({ rooms, bathrooms, sqft, frequency }).filter(([, v]) => v !== undefined && v !== null && v !== '')
   );
+  // What the customer answered for the priced property fields, as priced at booking time.
+  if (q.property && q.property.length) homeDetails.property = q.property;
   const instructions = [specialInstructions, notes].filter((t) => t && String(t).trim()).join('\n\n');
 
   return {
@@ -582,7 +601,7 @@ async function submitBooking(businessId, payload) {
   const {
     firstName, lastName, email, phone, language, whatsappOptIn,
     addressLine1, city, postalCode,
-    serviceId, addOnIds = [], scheduledStart,
+    serviceId, addOnIds = [], addOnQuantities, property, scheduledStart,
     couponCode, giftCardCode, referralCode,
     rooms, bathrooms, sqft, frequency,
   } = payload;
@@ -598,7 +617,7 @@ async function submitBooking(businessId, payload) {
   // used to omit rooms/bathrooms/sqft/frequency, so per-room and per-sqft
   // services were booked at the base price whatever the quote said.
   const q = await quote(businessId, {
-    serviceId, addOnIds, scheduledStart, couponCode, giftCardCode,
+    serviceId, addOnIds, addOnQuantities, property, scheduledStart, couponCode, giftCardCode,
     latitude: payload.latitude, longitude: payload.longitude, postalCode, addressLine1, city,
     rooms, bathrooms, sqft, frequency,
   });

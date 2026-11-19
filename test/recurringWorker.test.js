@@ -1,6 +1,7 @@
 jest.mock('../src/config/database.js', () => ({
   recurringSchedule: { findMany: jest.fn(), update: jest.fn() },
   booking: { findFirst: jest.fn(), create: jest.fn() },
+  propertyField: { findMany: jest.fn().mockResolvedValue([]) },
   $transaction: jest.fn(),
 }));
 jest.mock('../src/config/logger', () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }));
@@ -118,7 +119,7 @@ describe('recurring booking content', () => {
     expect(data.accessCode).toBe('4321');
     expect(data.keyLocation).toBe('under mat');
     expect(data.petNotes).toBe('cat');
-    expect(data.addOns).toEqual([{ id: 'a1', name: 'Oven', priceCents: 2500, extraMinutes: 30 }]);
+    expect(data.addOns).toEqual([{ id: 'a1', name: 'Oven', priceCents: 2500, extraMinutes: 30, quantity: 1 }]);
     expect(data.homeDetails).toMatchObject({ rooms: 3, frequency: 'WEEKLY' });
     expect(data.specialInstructions).toBeNull(); // one-off note not repeated
     expect(data.scheduledEnd.getTime() - data.scheduledStart.getTime()).toBe(150 * 60 * 1000); // quote duration

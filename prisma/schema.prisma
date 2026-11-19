@@ -186,6 +186,7 @@ model Business {
   cleanerLeaves        CleanerLeave[]
   companyMembers       CompanyMember[]
   bookingQuestions     BookingQuestion[]
+  propertyFields       PropertyField[]
   customers            Customer[]
   services             Service[]
   bookings             Booking[]
@@ -605,6 +606,41 @@ model BookingQuestion {
   @@index([businessId, isActive, sortOrder])
 }
 
+enum PropertyFieldType {
+  COUNT
+  CHOICE
+}
+
+/// A question about the property that changes the price: a count with a price
+/// per unit (toilets, kitchens...) or a list of priced choices (cleanliness,
+/// home size...). The answers are priced on the quote and snapshotted on
+/// Booking.homeDetails.property.
+model PropertyField {
+  id             String            @id @default(cuid())
+  businessId     String
+  business       Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  label          String
+  helpText       String?
+  type           PropertyFieldType @default(COUNT)
+  // COUNT: price and extra minutes per unit, and the allowed range.
+  unitPriceCents Int               @default(0)
+  unitMinutes    Int               @default(0)
+  minValue       Int               @default(0)
+  maxValue       Int               @default(20)
+  defaultValue   Int               @default(1)
+  // CHOICE: [{ label, priceCents, extraMinutes }]
+  options        Json?
+  required       Boolean           @default(true)
+  // Empty = asked for every service; otherwise only for these services.
+  serviceIds     String[]
+  sortOrder      Int               @default(0)
+  isActive       Boolean           @default(true)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([businessId, isActive, sortOrder])
+}
+
 model CalendarFeed {
   id             String          @id @default(cuid())
   businessId     String
@@ -946,6 +982,8 @@ model ServiceAddOn {
   name         String // e.g. "Inside fridge", "Inside oven", "Windows"
   priceCents   Int
   extraMinutes Int     @default(0)
+  // How many of this extra a customer can add in one booking (1 = on/off only).
+  maxQuantity  Int     @default(1)
 
   @@index([serviceId])
 }

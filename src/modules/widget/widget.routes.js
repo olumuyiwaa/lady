@@ -39,6 +39,8 @@ const bookingValidators = [
   body('specialInstructions').optional({ nullable: true }).isString().isLength({ max: 2000 }),
   // Answers to the business's custom questions; each value is validated per question type in the service.
   body('answers').optional({ nullable: true }).isArray({ max: 40 }),
+  body('addOnQuantities').optional({ nullable: true }).isObject(),
+  body('property').optional({ nullable: true }).isObject(),
   body('rooms').optional({ nullable: true }).isInt({ min: 0, max: 50 }).toInt(),
   body('bathrooms').optional({ nullable: true }).isInt({ min: 0, max: 50 }).toInt(),
   body('sqft').optional({ nullable: true }).isInt({ min: 0, max: 100000 }).toInt(),
@@ -66,7 +68,7 @@ function widgetRoutesFor(resolveBusiness) {
   );
   router.get('/address-lookup', controller.addressLookup);
   router.get('/service-area', controller.serviceArea);
-  router.post('/quote', requireAcceptingBookings, [body('serviceId').notEmpty()], validate, controller.quote);
+  router.post('/quote', requireAcceptingBookings, [body('serviceId').notEmpty(), body('addOnQuantities').optional({ nullable: true }).isObject(), body('property').optional({ nullable: true }).isObject()], validate, controller.quote);
   router.get('/slots', requireAcceptingBookings, controller.slots);
   router.get('/gift-cards/:code', controller.giftCardBalance);
   router.post(

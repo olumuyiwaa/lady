@@ -2,6 +2,7 @@ const prisma = require('../config/database');
 const logger = require('../config/logger');
 const notifications = require('../modules/notifications/notifications.service');
 const pricing = require('../lib/pricing');
+const propertyPricing = require('../lib/propertyPricing');
 const { advanceRunDate } = require('../utils/timezone');
 const { getAccess } = require('../lib/subscriptionAccess');
 
@@ -41,6 +42,9 @@ async function buildOccurrence(s, address, template, start) {
   const templateAddOnIds = Array.isArray(template && template.addOns) ? template.addOns.map((a) => a.id) : [];
   // Only add-ons that still exist on the service are carried forward.
   const currentAddOns = (s.service.addOns || []).filter((a) => templateAddOnIds.includes(a.id));
+  const addOnQuantities = Object.fromEntries((template && Array.isArray(template.addOns) ? template.addOns : []).map((a) => [a.id, a.quantity || 1]));
+  // Re-price the property answers from the first visit with today's field prices.
+  const prop = await propertyPricing.resolveForBusiness(s.businessId, s.serviceId, propertyPricing.answersFromSnapshot(homeDetails.property), { lenient: true });
 
   const lat = firstDefined(address.latitude, template && template.latitude);
   const lng = firstDefined(address.longitude, template && template.longitude);
@@ -49,6 +53,10 @@ async function buildOccurrence(s, address, template, start) {
     latitude: lat,
     longitude: lng,
     addOnIds: currentAddOns.map((a) => a.id),
+    addOnQuantities,
+    propertyTotalCents: prop.totalCents,
+    propertyMinutes: prop.extraMinutes,
+    propertyItems: prop.items,
     rooms: homeDetails.rooms,
     bathrooms: homeDetails.bathrooms,
     sqft: homeDetails.sqft,
@@ -86,9 +94,9 @@ async function buildOccurrence(s, address, template, start) {
       // so repeat visits inherit them (a required question must not go missing).
       customAnswers: template && template.customAnswers ? template.customAnswers : undefined,
       addOns: currentAddOns.length
-        ? currentAddOns.map((a) => ({ id: a.id, name: a.name, priceCents: a.priceCents, extraMinutes: a.extraMinutes }))
+        ? currentAddOns.map((a) => ({ id: a.id, name: a.name, priceCents: a.priceCents, extraMinutes: a.extraMinutes, quantity: Math.min(addOnQuantities[a.id] || 1, Math.max(1, a.maxQuantity || 1)) }))
         : undefined,
-      homeDetails: hasHome ? { ...homeDetails, frequency: s.frequency } : undefined,
+      homeDetails: hasHome ? { ...homeDetails, frequency: s.frequency, ...(prop.items.length ? { property: prop.items } : {}) } : undefined,
       scheduledStart: start,
       scheduledEnd: end,
       quotedPriceCents: quote.priceCents,

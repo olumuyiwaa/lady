@@ -6,6 +6,7 @@ jest.mock('../src/config/database.js', () => {
     businessHours: { findMany: jest.fn() },
     businessPricing: { findUnique: jest.fn().mockResolvedValue(null) },
     bookingQuestion: { findMany: jest.fn().mockResolvedValue([]) },
+    propertyField: { findMany: jest.fn().mockResolvedValue([]) },
     booking: { count: jest.fn().mockResolvedValue(0), create: jest.fn(), update: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
     customerAddress: { findMany: jest.fn().mockResolvedValue([]) },
     businessPricing: { findUnique: jest.fn().mockResolvedValue(null) },

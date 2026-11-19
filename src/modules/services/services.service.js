@@ -4,7 +4,7 @@ const { audit } = require('../../utils/audit');
 const { pick } = require('../../utils/pick');
 
 const SERVICE_FIELDS = ['name', 'description', 'pricingModel', 'basePriceCents', 'estimatedMinutes', 'isActive', 'vatRateBps'];
-const ADDON_FIELDS = ['name', 'priceCents', 'extraMinutes'];
+const ADDON_FIELDS = ['name', 'priceCents', 'extraMinutes', 'maxQuantity'];
 
 const PRICING_MODELS = ['FLAT', 'PER_SQFT', 'PER_ROOM', 'HOURLY'];
 
@@ -60,6 +60,7 @@ function validateAddOnFields(data, { required = false } = {}) {
   }
   if ('priceCents' in out) out.priceCents = wholeNumber(out.priceCents, 0, 10_000_000, 'priceCents');
   if ('extraMinutes' in out) out.extraMinutes = wholeNumber(out.extraMinutes, 0, 1440, 'extraMinutes');
+  if ('maxQuantity' in out) out.maxQuantity = wholeNumber(out.maxQuantity, 1, 50, 'maxQuantity');
   return out;
 }
 
@@ -154,9 +155,9 @@ async function deleteService(businessId, id) {
 
 async function addAddOn(businessId, serviceId, payload) {
   await getService(businessId, serviceId); // 404s if not found / wrong business
-  const { name, priceCents, extraMinutes } = validateAddOnFields(pick(payload, ADDON_FIELDS), { required: true });
+  const { name, priceCents, extraMinutes, maxQuantity } = validateAddOnFields(pick(payload, ADDON_FIELDS), { required: true });
   const addOn = await prisma.serviceAddOn.create({
-    data: { serviceId, name, priceCents: priceCents || 0, extraMinutes: extraMinutes || 0 },
+    data: { serviceId, name, priceCents: priceCents || 0, extraMinutes: extraMinutes || 0, maxQuantity: maxQuantity || 1 },
   });
   await audit({ businessId, action: 'SERVICE_ADDON_CREATED', entityType: 'ServiceAddOn', entityId: addOn.id, metadata: { serviceId, name } });
   void revalidateStorefront(businessId);

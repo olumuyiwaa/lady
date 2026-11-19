@@ -46,6 +46,7 @@ router.use('/widget-embed/:subdomain', widgetRoutes.slugRouter);
 router.use('/portal', require('../modules/customerPortal/customerPortal.routes'));
 router.use('/calendar', require('../modules/calendar/calendar.routes'));
 router.use('/booking-questions', require('../modules/bookingQuestions/bookingQuestions.routes'));
+router.use('/property-fields', require('../modules/propertyFields/propertyFields.routes'));
 // Public, token-authenticated iCalendar feed (see calendarFeed.service.js)
 router.use('/calendar-feed', require('../modules/calendar/calendarFeed.public.routes'));
 router.use('/inventory', require('../modules/inventory/inventory.routes'));
