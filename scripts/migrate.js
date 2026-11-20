@@ -10,6 +10,12 @@
  *   1. DIRECT_URL                      (set this explicitly if you can)
  *   2. DATABASE_URL minus "-pooler"    (Neon: same database, direct endpoint)
  *   3. DATABASE_URL as is
+ *
+ * If a previous migrate run died and left its session holding the advisory lock,
+ * every later run times out with P1002. Clear it (see README / the SQL below) or,
+ * for a single deploy, set MIGRATE_NO_LOCK=1 to skip the lock. Only do that when
+ * you know no other migrate is running.
+ *   SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND pid <> pg_backend_pid();
  */
 const { spawnSync } = require('child_process');
 
@@ -31,6 +37,10 @@ if (!direct) {
 
 const result = spawnSync('npx', ['prisma', 'migrate', 'deploy'], {
   stdio: 'inherit',
-  env: { ...process.env, DATABASE_URL: direct },
+  env: {
+    ...process.env,
+    DATABASE_URL: direct,
+    ...(process.env.MIGRATE_NO_LOCK === '1' ? { PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK: '1' } : {}),
+  },
 });
 process.exit(result.status === null ? 1 : result.status);
