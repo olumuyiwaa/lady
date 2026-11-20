@@ -34,7 +34,7 @@ async function sendInvite(businessId, userId, { email, phone }) {
   const expiresAt = new Date(Date.now() + INVITE_TOKEN_TTL_MS);
   await prisma.passwordReset.create({ data: { userId, token: hashToken(token), expiresAt } });
 
-  const inviteUrl = `${process.env.APP_URL || 'https://app.todcleaning.nl'}/reset-password?token=${token}`;
+  const inviteUrl = `${process.env.APP_URL || 'https://app.todscleaning.nl'}/reset-password?token=${token}`;
 
   const title = 'You were invited to join Tod Cleaning Services';
   const body = `You've been invited to join a business on Tod Cleaning Services. Set your password to get started: ${inviteUrl}`;
@@ -208,7 +208,7 @@ async function portalUrl(businessId) {
   // The portal has its own host when PORTAL_URL is set.
   if (process.env.PORTAL_URL) return `${process.env.PORTAL_URL.replace(/\/$/, '')}/portal`;
   const biz = await prisma.business.findUnique({ where: { id: businessId }, select: { subdomain: true } });
-  const base = process.env.APP_URL || 'https://app.todcleaning.nl';
+  const base = process.env.APP_URL || 'https://app.todscleaning.nl';
   return biz && biz.subdomain ? `${base}/${biz.subdomain}/portal` : base;
 }
 

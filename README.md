@@ -45,7 +45,7 @@ npm ci
 npx prisma generate
 npm run migrate             # deploy existing migrations (production / CI); run after every pull
 # npm run migrate:dev       # create a new migration (local dev schema changes)
-OWNER_EMAIL=owner@todcleaning.nl OWNER_PASSWORD='a-long-password' npm run seed
+OWNER_EMAIL=owner@todscleaning.nl OWNER_PASSWORD='a-long-password' npm run seed
 node scripts/seedDemo.js   # optional demo data (safe to re-run): customers, bookings, two company
                            # accounts with branches and team logins, leave, inventory, ...
 npm run dev

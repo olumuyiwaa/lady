@@ -1,7 +1,7 @@
 /**
  * First-run setup for Tod Cleaning Services (a single cleaning business).
  *
- *   OWNER_EMAIL=anna@todcleaning.nl OWNER_PASSWORD='...' npm run seed
+ *   OWNER_EMAIL=anna@todscleaning.nl OWNER_PASSWORD='...' npm run seed
  *
  * Idempotent: running it again leaves existing rows alone. It creates the one
  * Business, its opening hours, default pricing, the owner account, and a

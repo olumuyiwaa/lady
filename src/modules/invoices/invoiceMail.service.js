@@ -33,7 +33,7 @@ async function portalLink(businessId) {
   // The portal has its own host when PORTAL_URL is set.
   if (process.env.PORTAL_URL) return `${process.env.PORTAL_URL.replace(/\/$/, '')}/portal`;
   const biz = await prisma.business.findUnique({ where: { id: businessId }, select: { subdomain: true } });
-  const base = process.env.APP_URL || 'https://app.todcleaning.nl';
+  const base = process.env.APP_URL || 'https://app.todscleaning.nl';
   return biz && biz.subdomain ? `${base}/${biz.subdomain}/portal` : base;
 }
 

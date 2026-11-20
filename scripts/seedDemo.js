@@ -148,7 +148,7 @@ async function main() {
     }
 
     const manager = await upsertUser({
-        email: 'manager@todcleaning.nl',
+        email: 'manager@todscleaning.nl',
         phone: '+31611110001',
         firstName: 'Marieke',
         lastName: 'de Vries',
@@ -166,9 +166,9 @@ async function main() {
     });
 
     const cleanerUsers = [
-        { email: 'sofia@todcleaning.nl', phone: '+31611110002', firstName: 'Sofia', lastName: 'Bakker' },
-        { email: 'jan@todcleaning.nl', phone: '+31611110003', firstName: 'Jan', lastName: 'Jansen' },
-        { email: 'amina@todcleaning.nl', phone: '+31611110004', firstName: 'Amina', lastName: 'Hassan' },
+        { email: 'sofia@todscleaning.nl', phone: '+31611110002', firstName: 'Sofia', lastName: 'Bakker' },
+        { email: 'jan@todscleaning.nl', phone: '+31611110003', firstName: 'Jan', lastName: 'Jansen' },
+        { email: 'amina@todscleaning.nl', phone: '+31611110004', firstName: 'Amina', lastName: 'Hassan' },
     ];
 
     const cleaners = [];
@@ -1014,7 +1014,7 @@ async function main() {
     console.log('Demo seed complete. Sign in and explore:');
     console.log('');
     console.log('  Owner (from bootstrap):  OWNER_EMAIL / OWNER_PASSWORD');
-    console.log('  Manager:                 manager@todcleaning.nl /', PASSWORD);
+    console.log('  Manager:                 manager@todscleaning.nl /', PASSWORD);
     console.log('  Cleaners:                sofia@… / jan@… / amina@… /', PASSWORD);
     console.log('');
     console.log('Pages to hit:');

@@ -1,7 +1,7 @@
 /**
  * Set a new password for an existing user (e.g. the owner who cannot sign in).
  *
- *   EMAIL=owner@todcleaning.nl NEW_PASSWORD='a-long-password' npm run reset-password
+ *   EMAIL=owner@todscleaning.nl NEW_PASSWORD='a-long-password' npm run reset-password
  *
  * Prints whether the user exists, their role in the business, and whether the
  * account is usable. The seed script never changes an existing user's password,

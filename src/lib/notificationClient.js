@@ -68,7 +68,7 @@ try {
  * Base64 text (not Buffers) so the payload survives the notification queue as JSON.
  */
 async function _sendEmailNow({ to, subject, text, html, from, replyTo, attachments }) {
-  from = from || process.env.EMAIL_FROM || 'no-reply@todcleaning.nl';
+  from = from || process.env.EMAIL_FROM || 'no-reply@todscleaning.nl';
   if (process.env.SENDGRID_API_KEY) {
     try {
       // await, so a SendGrid failure is caught here and falls through to SMTP

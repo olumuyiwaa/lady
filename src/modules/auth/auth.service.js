@@ -311,7 +311,7 @@ async function requestPasswordReset(email) {
   // /reset-password (not /auth/password-reset/confirm — there is no such
   // route in the Next.js app; see lady_frontend's
   // (full-width-pages)/(auth)/reset-password/page.tsx).
-  const resetUrl = `${process.env.APP_URL || 'https://app.todcleaning.nl'}/reset-password?token=${token}`;
+  const resetUrl = `${process.env.APP_URL || 'https://app.todscleaning.nl'}/reset-password?token=${token}`;
   await notificationClient.sendEmail({
     to: user.email,
     subject: 'Reset your password',
