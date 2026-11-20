@@ -226,6 +226,8 @@ async function createConnectAccountAndLink(business, { refreshUrl, returnUrl }) 
     });
   }
 
+  // The cleaner app has its own host when CLEANER_URL is set.
+  const cleanerBase = (process.env.CLEANER_URL || process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
   const link = await stripe.accountLinks.create({
     account: accountId,
     refresh_url: refreshUrl || `${process.env.APP_URL || 'http://localhost:3000'}/business-settings?stripe=refresh`,
@@ -279,8 +281,8 @@ async function createCleanerConnectAccountAndLink(user, { refreshUrl, returnUrl 
 
   const link = await stripe.accountLinks.create({
     account: accountId,
-    refresh_url: refreshUrl || `${process.env.APP_URL || 'http://localhost:3000'}/cleaner/earnings?stripe=refresh`,
-    return_url: returnUrl || `${process.env.APP_URL || 'http://localhost:3000'}/cleaner/earnings?stripe=return`,
+    refresh_url: refreshUrl || `${cleanerBase}/cleaner/earnings?stripe=refresh`,
+    return_url: returnUrl || `${cleanerBase}/cleaner/earnings?stripe=return`,
     type: 'account_onboarding',
   });
 
