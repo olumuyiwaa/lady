@@ -19,7 +19,7 @@ describe('isOriginAllowed', () => {
 
   test('a trailing slash, path or different case in FRONTEND_URL still matches', () => {
     expect(isOriginAllowed('https://app.todscleaning.nl', { env: prod({ FRONTEND_URL: 'https://app.todscleaning.nl/' }) })).toBe(true);
-    expect(isOriginAllowed('https://app.todscleaning.nl', { env: prod({ FRONTEND_URL: 'https://App.TodCleaning.nl/dashboard' }) })).toBe(true);
+    expect(isOriginAllowed('https://app.todscleaning.nl', { env: prod({ FRONTEND_URL: 'https://App.TodsCleaning.nl/dashboard' }) })).toBe(true);
   });
 
   test('FRONTEND_URL may be a comma-separated list', () => {
