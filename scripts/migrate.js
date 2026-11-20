@@ -13,6 +13,13 @@
  */
 const { spawnSync } = require('child_process');
 
+// Plain node does not read .env the way the prisma CLI does, so do it here (a no-op on Render).
+try {
+  require('dotenv').config();
+} catch (_) {
+  /* dotenv not installed: rely on the real environment */
+}
+
 const direct =
   process.env.DIRECT_URL ||
   (process.env.DATABASE_URL || '').replace(/(@[^/.:]+)-pooler(\.)/, '$1$2');
