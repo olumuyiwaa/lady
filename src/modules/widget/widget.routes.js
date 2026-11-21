@@ -6,7 +6,6 @@ const { resolveBusinessFromSlug } = require('../../middleware/resolveBusinessFro
 const { widgetLimiter, widgetSubmitLimiter, assistantLimiter } = require('../../middleware/rateLimiter');
 const { requireCaptcha } = require('../../lib/captcha');
 const validate = require('../../middleware/validate');
-const { requireAcceptingBookings } = require('../../middleware/requireActiveSubscription');
 
 // Public contact form on a business's site. Free-text phone (it is a reply
 // detail here, not a lookup key); every field bounded so a bot cannot store 2 MB.
@@ -68,14 +67,13 @@ function widgetRoutesFor(resolveBusiness) {
   );
   router.get('/address-lookup', controller.addressLookup);
   router.get('/service-area', controller.serviceArea);
-  router.post('/quote', requireAcceptingBookings, [body('serviceId').notEmpty(), body('addOnQuantities').optional({ nullable: true }).isObject(), body('property').optional({ nullable: true }).isObject()], validate, controller.quote);
-  router.get('/slots', requireAcceptingBookings, controller.slots);
+  router.post('/quote', [body('serviceId').notEmpty(), body('addOnQuantities').optional({ nullable: true }).isObject(), body('property').optional({ nullable: true }).isObject()], validate, controller.quote);
+  router.get('/slots', controller.slots);
   router.get('/gift-cards/:code', controller.giftCardBalance);
   router.post(
     '/waitlist',
     widgetSubmitLimiter,
     requireCaptcha(),
-    requireAcceptingBookings,
     [
       body('desiredStart').isISO8601(),
       body('desiredEnd').isISO8601(),
@@ -87,7 +85,7 @@ function widgetRoutesFor(resolveBusiness) {
     controller.joinWaitlist
   );
   router.post('/contact', widgetSubmitLimiter, requireCaptcha(), contactValidators, validate, controller.contact);
-  router.post('/bookings', widgetSubmitLimiter, requireCaptcha(), requireAcceptingBookings, bookingValidators, validate, controller.submitBooking);
+  router.post('/bookings', widgetSubmitLimiter, requireCaptcha(), bookingValidators, validate, controller.submitBooking);
 
   return router;
 }

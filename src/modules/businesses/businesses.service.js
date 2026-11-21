@@ -258,22 +258,6 @@ async function updateBusiness(businessId, patch) {
             ? String(data.customDomain).trim().toLowerCase()
             : null;
     data.customDomain = normalized;
-
-    const current = b.customDomain || null;
-    if (normalized !== current) {
-      // Only gate when *setting* a domain, not when clearing it
-      if (normalized) {
-        const { hasPlanFeature } = require('../../lib/planFeatures');
-        const allowed = await hasPlanFeature(businessId, 'customDomain');
-        if (!allowed) {
-          const err = new Error(
-              "Custom domains aren't included in your current plan. Upgrade to Pro to use one."
-          );
-          err.status = 402;
-          throw err;
-        }
-      }
-    }
   }
 
   const updatedBusiness = await prisma.business.update({ where: { id: businessId }, data });

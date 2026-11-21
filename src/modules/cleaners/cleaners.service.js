@@ -5,21 +5,11 @@ const { audit } = require('../../utils/audit');
 const notifications = require('../notifications/notifications.service');
 const { getIo } = require('../../config/socket');
 const logger = require('../../config/logger');
-const { getEffectivePlan } = require('../../lib/subscriptionAccess');
 
 function httpError(status, message) {
   const err = new Error(message);
   err.status = status;
   return err;
-}
-
-/** Plan limit on ACTIVE cleaners. A business in its no-card trial gets the cheapest plan's limit. */
-async function assertWithinCleanerLimit(businessId) {
-  const plan = await getEffectivePlan(businessId);
-  if (plan && typeof plan.maxCleaners === 'number') {
-    const activeCount = await prisma.cleanerProfile.count({ where: { businessId, status: 'ACTIVE' } });
-    if (activeCount >= plan.maxCleaners) throw httpError(402, 'Cleaner limit reached for current subscription plan');
-  }
 }
 
 /**
@@ -29,11 +19,6 @@ async function assertWithinCleanerLimit(businessId) {
  * sendInvite emails/texts to them, which they use to set their own password.
  */
 async function onboardCleaner(businessId, actorUserId, { firstName, lastName, email, phone, hireDate }) {
-  // Check the plan limit before any side effect. It used to run after the user
-  // row was created and the invite email/SMS sent, so hitting the limit still
-  // created an account and mailed the person an invite.
-  await assertWithinCleanerLimit(businessId);
-
   let user = await prisma.user.findUnique({ where: { email } });
 
   if (!user) {
@@ -226,7 +211,6 @@ async function reactivateCleaner(businessId, actorUserId, cleanerId) {
   const profile = await prisma.cleanerProfile.findFirst({ where: { id: cleanerId, businessId } });
   if (!profile) throw httpError(404, 'Cleaner not found for this business');
   if (profile.status !== 'SUSPENDED') throw httpError(409, 'Only suspended cleaners can be reactivated');
-  await assertWithinCleanerLimit(businessId);
   const updated = await prisma.cleanerProfile.update({ where: { id: cleanerId }, data: { status: 'ACTIVE' } });
   await audit({ businessId, actorUserId, action: 'CLEANER_REACTIVATED', entityType: 'CleanerProfile', entityId: cleanerId });
   return updated;

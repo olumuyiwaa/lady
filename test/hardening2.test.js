@@ -5,7 +5,6 @@ jest.mock('../src/config/database.js', () => ({
   business: { findUnique: jest.fn(), update: jest.fn() },
 }));
 jest.mock('../src/config/storage', () => ({ getPublicUploadUrl: jest.fn(), getPublicUrl: jest.fn() }));
-jest.mock('../src/lib/subscriptionAccess', () => ({ getEffectivePlan: jest.fn(), getAccess: jest.fn() }));
 
 process.env.JWT_SECRET = 'test-secret';
 const jwt = require('jsonwebtoken');

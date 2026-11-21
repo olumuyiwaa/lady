@@ -8,7 +8,6 @@ jest.mock('../src/config/database.js', () => ({
   serviceArea: { count: jest.fn() },
 }));
 jest.mock('../src/config/storage', () => ({ getPublicUploadUrl: jest.fn(), getPublicUrl: jest.fn() }));
-jest.mock('../src/lib/subscriptionAccess', () => ({ getEffectivePlan: jest.fn().mockResolvedValue(null), getAccess: jest.fn() }));
 
 const prisma = require('../src/config/database.js');
 const businesses = require('../src/modules/businesses/businesses.service');

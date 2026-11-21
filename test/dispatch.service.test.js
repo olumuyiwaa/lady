@@ -2,7 +2,6 @@ jest.mock('../src/config/database.js', () => ({
   booking: { findFirst: jest.fn(), update: jest.fn() },
   cleanerProfile: { findFirst: jest.fn(), findUnique: jest.fn() },
   bookingAssignment: { create: jest.fn(), findMany: jest.fn(), findFirst: jest.fn().mockResolvedValue(null), count: jest.fn(), delete: jest.fn() },
-  businessSubscription: { findUnique: jest.fn() },
   customer: { findUnique: jest.fn() },
   cleanerLeave: { findFirst: jest.fn().mockResolvedValue(null) },
 }));
@@ -80,12 +79,9 @@ describe('dispatch.service.createAssignment', () => {
     expect(mockPrisma.bookingAssignment.create).not.toHaveBeenCalled();
   });
 
-  test('manual assignment (explicit cleanerId) is unaffected by the autoDispatch plan gate', async () => {
+  test('manual assignment (explicit cleanerId) does not auto-pick a cleaner', async () => {
     mockPrisma.booking.findFirst.mockResolvedValue(booking);
     mockPrisma.cleanerProfile.findFirst.mockResolvedValue({ id: 'cleaner-x', businessId: 'biz1', status: 'ACTIVE' });
-    mockPrisma.businessSubscription.findUnique.mockResolvedValue({
-      plan: { features: { autoDispatch: false } },
-    });
     mockPrisma.bookingAssignment.create.mockResolvedValue({ id: 'assign1', bookingId: 'bk1', cleanerId: 'cleaner-x' });
 
     const result = await dispatchService.createAssignment('biz1', 'bk1', 'cleaner-x', 'user1');

@@ -10,13 +10,6 @@ jest.mock('../src/middleware/authenticate', () => ({
     return next();
   },
 }));
-jest.mock('../src/middleware/requireActiveSubscription', () => ({ requireActiveSubscription: (req, res, next) => next() }));
-let mockPlanAllows = true;
-jest.mock('../src/lib/planFeatures', () => ({
-  hasPlanFeature: jest.fn(),
-  requirePlanFeature: (key, label) => (req, res, next) =>
-    mockPlanAllows ? next() : res.status(402).json({ success: false, message: `${label} isn't included in your current plan. Upgrade to use it.` }),
-}));
 jest.mock('../src/modules/transactions/transactions.service', () => ({ list: jest.fn(), summary: jest.fn(), exportRows: jest.fn() }));
 jest.mock('../src/middleware/validate', () => (req, res, next) => next());
 
@@ -39,7 +32,6 @@ const page = { items: [], pagination: { page: 1, limit: 25, total: 0, totalPages
 
 beforeEach(() => {
   jest.resetAllMocks();
-  mockPlanAllows = true;
   svc.list.mockResolvedValue(page);
   svc.summary.mockResolvedValue({ byCurrency: [] });
   svc.exportRows.mockResolvedValue([]);
@@ -94,14 +86,6 @@ describe('business endpoints', () => {
 });
 
 describe('business export', () => {
-  test('is a plan feature: without it, 402 and nothing is built', async () => {
-    mockPlanAllows = false;
-    const res = await request(app).get('/api/v1/transactions/export').set('x-test-user', as(owner));
-    expect(res.status).toBe(402);
-    expect(res.body.message).toContain('Transaction export');
-    expect(svc.exportRows).not.toHaveBeenCalled();
-  });
-
   test('returns a UTF-8 CSV download with a BOM, a dated filename, and numeric signed amounts', async () => {
     svc.exportRows.mockResolvedValue([
       { date: '2026-05-01T10:00:00.000Z', type: 'DEPOSIT', amount: 20.5, currency: 'EUR', counterparty: 'Zoë, "Z" de Vries' },

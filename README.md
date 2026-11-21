@@ -22,7 +22,7 @@ Project status against the 7 modules: [docs/STATUS.md](docs/STATUS.md)
 - `src/middleware/resolveSingleBusiness.js` serves the public booking API (`/widget`, used by the storefront's
   booking modal; the name is a leftover, nothing embeds it) and customer portal. It always resolves to the one business (`BUSINESS_ID`,
   or the oldest business row), whatever Host or `:subdomain` the request has.
-- `src/lib/subscriptionAccess.js` never enforces anything.
+- There are no plan tiers, subscription checks or feature gates; every feature is always available.
 - Registration (`POST /auth/register`) is closed. Staff are added by the owner
   from the dashboard (`/businesses/staff`).
 

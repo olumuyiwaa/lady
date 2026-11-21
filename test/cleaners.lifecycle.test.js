@@ -5,7 +5,6 @@ jest.mock('../src/config/database.js', () => {
     booking: { update: jest.fn() },
     cleanerDeviceToken: { deleteMany: jest.fn() },
     session: { deleteMany: jest.fn() },
-    businessSubscription: { findUnique: jest.fn() },
     user: { findUnique: jest.fn(), create: jest.fn() },
   };
   db.$transaction = jest.fn((fn) => fn(db));
@@ -83,19 +82,11 @@ describe('cleaner lifecycle', () => {
     await expect(service.reactivateCleaner('biz1', 'o', 'cl1')).rejects.toMatchObject({ status: 409 });
   });
 
-  test('reactivation respects the plan limit', async () => {
+  test('reactivation and onboarding have no cleaner cap', async () => {
     prisma.cleanerProfile.findFirst.mockResolvedValue({ ...profile, status: 'SUSPENDED' });
-    prisma.businessSubscription.findUnique.mockResolvedValue({ plan: { maxCleaners: 5 } });
-    prisma.cleanerProfile.count.mockResolvedValue(5);
-    await expect(service.reactivateCleaner('biz1', 'o', 'cl1')).rejects.toMatchObject({ status: 402 });
-    expect(prisma.cleanerProfile.update).not.toHaveBeenCalled();
-  });
-
-  test('onboarding over the plan limit fails before any user is created or invited', async () => {
-    prisma.businessSubscription.findUnique.mockResolvedValue({ plan: { maxCleaners: 2 } });
-    prisma.cleanerProfile.count.mockResolvedValue(2);
-    await expect(service.onboardCleaner('biz1', 'o', { firstName: 'A', lastName: 'B', email: 'a@b.nl' })).rejects.toMatchObject({ status: 402 });
-    expect(prisma.user.create).not.toHaveBeenCalled();
-    expect(notifications.sendInvite).not.toHaveBeenCalled();
+    prisma.cleanerProfile.count.mockResolvedValue(500);
+    prisma.cleanerProfile.update.mockResolvedValue({ ...profile, status: 'ACTIVE' });
+    await expect(service.reactivateCleaner('biz1', 'o', 'cl1')).resolves.toMatchObject({ status: 'ACTIVE' });
+    expect(prisma.cleanerProfile.update).toHaveBeenCalled();
   });
 });
