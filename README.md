@@ -10,6 +10,8 @@ and database schema, but runs **one business**. There is no signup, no
 subscription plan, no super admin, no custom domains and no Stripe Connect.
 
 Frontend: [lady_frontend](https://github.com/olumuyiwaa/lady_frontend)
+Cleaner mobile app (Flutter, built and working): [cleaner_app](https://github.com/olumuyiwaa/cleaner_app)
+Project status against the 7 modules: [docs/STATUS.md](docs/STATUS.md)
 
 ## How the single business works
 

@@ -72,6 +72,15 @@ Invoices by email: needs `SENDGRID_API_KEY` (or SMTP). Each company needs a bill
       last-updated dates, have the texts checked against how Tod Cleaning Services actually works
       (KvK/BTW numbers, cancellation fee, data retention), and update both NL and EN.
 
+## 5b. Cleaner app release
+
+The Flutter app ([cleaner_app](https://github.com/olumuyiwaa/cleaner_app)) is built and working. What is left:
+
+- [ ] Firebase project: add `google-services.json` / `GoogleService-Info.plist` so push notifications register.
+- [ ] Run `dart run flutter_launcher_icons` and `dart run flutter_native_splash:create` (swap in a 1024x1024 logo first).
+- [ ] Build with `--dart-define=API_BASE_URL=https://<production api>/api/v1` (and `STRIPE_RETURN_URL`).
+- [ ] Publish to Google Play and the App Store (or distribute internally first).
+
 ## 6. Staging test of the whole flow
 
 Run `API_BASE_URL=https://<staging api>/api/v1 node scripts/stagingSmoke.js` (see the header of the
@@ -84,7 +93,7 @@ script for the optional staff and booking checks), then walk this by hand once:
 5. Cleaner records leave (API `POST /cleaners/me/leave`, or a manager records it under Leave);
    approve; the cleaner no longer appears in suggestions or slots for those days, and assigning
    them is refused.
-6. Cleaner flow through the cleaner app/API: on my way, clock in (geofence), checklist, before/after
+6. Cleaner flow in the cleaner app (or the web cleaner portal): on my way, clock in (geofence), checklist, before/after
    photos, clock out.
 7. Customer portal: sign in by SMS/email code, see the timeline and checklist, chat, review, invoice,
    change language/WhatsApp preference.
@@ -102,4 +111,6 @@ script for the optional staff and booking checks), then walk this by hand once:
   disappear from the public slot list. Assigning a cleaner on leave is refused immediately.
 - Drive times are free-flowing road times (no live traffic). A leg Google cannot route is estimated.
 - A credit note on a paid invoice does not move money: refund the customer yourself (the screen warns you).
-- The cleaner mobile app is a separate project; the API it needs (including leave) is in place.
+- The cleaner mobile app lives in [cleaner_app](https://github.com/olumuyiwaa/cleaner_app) and works
+  against this API (jobs, GPS check-in, checklists, photos, earnings, leave, offline queue). It is not
+  in the app stores yet; see "Cleaner app release" above.
