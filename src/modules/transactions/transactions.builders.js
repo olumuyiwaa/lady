@@ -203,25 +203,6 @@ function cleanerPayout({ payout, cleanerName, currency }) {
   };
 }
 
-/** The business paying Tod Cleaning Services. FAILED rows become SUCCEEDED when a retry works. */
-function subscriptionInvoice({ businessId, platformInvoiceId, invoiceId, amountCents, currency, paid, occurredAt }) {
-  return {
-    businessId,
-    platformInvoiceId: platformInvoiceId || null,
-    counterpartyName: 'Tod Cleaning Services',
-    currency: upper(currency),
-    type: 'SUBSCRIPTION',
-    direction: 'OUT',
-    method: 'STRIPE',
-    status: paid ? 'SUCCEEDED' : 'FAILED',
-    amountCents,
-    occurredAt: occurredAt || new Date(),
-    description: paid ? 'Tod Cleaning Services subscription' : 'Tod Cleaning Services subscription payment failed',
-    stripeInvoiceId: invoiceId,
-    dedupeKey: `subinv:${invoiceId}`,
-  };
-}
-
 /**
  * Everything the backfill can reconstruct from a booking row. The job payment
  * has no timestamp of its own, so its date is the best available guess and the
@@ -302,21 +283,6 @@ function rowFromPayout(payout, { cleanerName, currency }) {
   return { ...cleanerPayout({ payout, cleanerName, currency }), backfilled: true };
 }
 
-function rowFromPlatformInvoice(inv, { businessId, currency }) {
-  return {
-    ...subscriptionInvoice({
-      businessId,
-      platformInvoiceId: inv.id,
-      invoiceId: inv.stripeInvoiceId,
-      amountCents: inv.amountCents,
-      currency,
-      paid: inv.status === 'paid',
-      occurredAt: inv.paidAt || inv.issuedAt,
-    }),
-    backfilled: true,
-  };
-}
-
 module.exports = {
   jobPaymentStripe,
   jobPaymentManual,
@@ -327,9 +293,7 @@ module.exports = {
   dispute,
   disputeStatus,
   cleanerPayout,
-  subscriptionInvoice,
   rowsFromBooking,
   rowFromPayout,
-  rowFromPlatformInvoice,
   fullName,
 };

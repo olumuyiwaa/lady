@@ -259,7 +259,7 @@ describe('summary()', () => {
     const [r] = svc.foldSummary([
       g('EUR', 'DEPOSIT', 'IN', 'SUCCEEDED', 'STRIPE', 1000),
       g('EUR', 'DISPUTE', 'OUT', 'PENDING', 'STRIPE', 4000),
-      g('EUR', 'SUBSCRIPTION', 'OUT', 'FAILED', 'STRIPE', 2900, 2),
+      g('EUR', 'TIP', 'OUT', 'FAILED', 'STRIPE', 2900, 2),
       g('EUR', 'DISPUTE', 'OUT', 'REVERSED', 'STRIPE', 9000),
     ], { platform: false }).byCurrency;
     expect(r).toMatchObject({ inCents: 1000, outCents: 0, netCents: 1000, pendingOutCents: 4000, failedCount: 2, count: 5 });
@@ -273,16 +273,14 @@ describe('summary()', () => {
     expect(byCurrency.map((c) => [c.currency, c.inCents])).toEqual([['EUR', 2000], ['GBP', 1000]]);
   });
 
-  test('platform view: subscription revenue, Stripe volume, refunds, open disputes, failed subscriptions', () => {
+  test('platform view: Stripe volume, refunds, open disputes', () => {
     const [r] = svc.foldSummary([
-      g('EUR', 'SUBSCRIPTION', 'OUT', 'SUCCEEDED', 'STRIPE', 5800, 2),
-      g('EUR', 'SUBSCRIPTION', 'OUT', 'FAILED', 'STRIPE', 2900, 1),
       g('EUR', 'DEPOSIT', 'IN', 'SUCCEEDED', 'STRIPE', 10000),
       g('EUR', 'BOOKING_PAYMENT', 'IN', 'SUCCEEDED', 'CASH', 9999), // cash never touched Stripe
       g('EUR', 'REFUND', 'OUT', 'SUCCEEDED', 'STRIPE', 1500),
       g('EUR', 'DISPUTE', 'OUT', 'PENDING', 'STRIPE', 4000, 3),
     ], { platform: true }).byCurrency;
-    expect(r).toMatchObject({ subscriptionRevenueCents: 5800, stripeVolumeInCents: 10000, refundedCents: 1500, openDisputes: 3, failedSubscriptionPayments: 1 });
+    expect(r).toMatchObject({ stripeVolumeInCents: 10000, refundedCents: 1500, openDisputes: 3 });
   });
 
   test('an empty result is an empty list, not an error', () => {

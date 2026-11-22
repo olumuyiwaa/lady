@@ -82,11 +82,10 @@ describe('recurring worker look-ahead', () => {
     expect(prisma.booking.create).not.toHaveBeenCalled();
   });
 
-  test('query asks for schedules due within the horizon and skips inactive businesses', async () => {
+  test('query asks for schedules due within the horizon', async () => {
     prisma.recurringSchedule.findMany.mockResolvedValue([]);
     await processOnce();
     const where = prisma.recurringSchedule.findMany.mock.calls[0][0].where;
-    expect(where.business).toEqual({ isActive: true });
     expect(where.nextRunDate.lte.getTime()).toBeGreaterThan(Date.now() + 20 * DAY);
   });
 

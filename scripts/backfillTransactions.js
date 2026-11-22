@@ -11,7 +11,7 @@
  * overwritten. Run it after `prisma migrate deploy`.
  *
  * What it can and cannot recover (rows it writes have backfilled = true):
- *   - deposits, tips, refunds, payouts, subscription invoices: exact dates.
+ *   - deposits, tips, refunds, payouts: exact dates.
  *   - the main job payment: the booking stores one cumulative amount and no
  *     date, so the date is the invoice's paid date if there is one, otherwise
  *     the booking's last-updated time. Such rows carry metadata.dateApproximate.
@@ -55,7 +55,6 @@ async function backfill({ prisma, dryRun = false, log = console.log }) {
   const tally = {
     bookings: { found: 0, inserted: 0 },
     payouts: { found: 0, inserted: 0 },
-    subscriptionInvoices: { found: 0, inserted: 0 },
   };
 
   // Bookings: deposit, tip, job payment, refund.
@@ -94,22 +93,6 @@ async function backfill({ prisma, dryRun = false, log = console.log }) {
       builders.rowFromPayout(p, { cleanerName: builders.fullName(p.cleaner && p.cleaner.user), currency: p.business && p.business.currency })
     );
     await insert(prisma, rows, dryRun, tally, 'payouts');
-  }
-
-  // What businesses paid Tod Cleaning Services. Only invoices that were paid, or that failed and are still open.
-  for await (const invoices of batches(prisma, 'platformInvoice', {
-    include: { subscription: { select: { businessId: true, business: { select: { currency: true } } } } },
-  })) {
-    const rows = invoices
-      // paid, or failed-and-still-open. void/uncollectible are neither money moved nor a failed attempt.
-      .filter((i) => i.subscription && (i.status === 'paid' || i.status === 'open'))
-      .map((i) =>
-        builders.rowFromPlatformInvoice(i, {
-          businessId: i.subscription.businessId,
-          currency: i.subscription.business && i.subscription.business.currency,
-        })
-      );
-    await insert(prisma, rows, dryRun, tally, 'subscriptionInvoices');
   }
 
   log(dryRun ? 'Dry run - nothing written.' : 'Backfill complete.');

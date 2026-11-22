@@ -31,11 +31,11 @@ if (missing.length) {
 const PORT = process.env.PORT || 8000;
 
 // Stripe is the only path money moves through — job payments, deposits,
-// subscription billing, and payouts. In production this must be configured
+// and payouts. In production this must be configured
 // correctly or fail LOUD at boot, not fail quietly at the worst possible
 // moment:
 //   - a missing/malformed STRIPE_SECRET_KEY means every checkout session,
-//     Connect account, and subscription call throws a raw Stripe SDK error
+//     and Connect account call throws a raw Stripe SDK error
 //     the first time a customer tries to pay;
 //   - a missing STRIPE_WEBHOOK_SECRETS/STRIPE_WEBHOOK_SECRET means Stripe's
 //     payment-confirmation webhook gets correctly rejected (see

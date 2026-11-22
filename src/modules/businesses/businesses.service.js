@@ -21,7 +21,7 @@ const { revalidateStorefront } = require('../../lib/storefrontRevalidate');
 async function listLocations(parentBusinessId) {
   return prisma.business.findMany({
     where: { parentBusinessId },
-    select: { id: true, name: true, subdomain: true, timezone: true, isActive: true, createdAt: true },
+    select: { id: true, name: true, subdomain: true, timezone: true, createdAt: true },
     orderBy: { createdAt: 'asc' },
   });
 }

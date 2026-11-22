@@ -20,7 +20,7 @@ async function getSingleBusiness() {
 async function resolveBusiness(req, res, next) {
   try {
     const business = await getSingleBusiness();
-    if (!business || !business.isActive) return error(res, 404, 'Business is not set up yet');
+    if (!business) return error(res, 404, 'Business is not set up yet');
     req.businessId = business.id;
     req.business = business;
     next();

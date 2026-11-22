@@ -3,7 +3,7 @@ jest.mock('../src/config/database.js', () => ({
   business: { findUnique: jest.fn(), updateMany: jest.fn() },
   cleanerEarning: { updateMany: jest.fn() },
 }));
-jest.mock('../src/lib/stripeClient', () => ({ retrieveEvent: jest.fn(), retrieveSubscription: jest.fn(), createRefund: jest.fn() }));
+jest.mock('../src/lib/stripeClient', () => ({ retrieveEvent: jest.fn(), createRefund: jest.fn() }));
 jest.mock('../src/utils/audit', () => ({ audit: jest.fn() }));
 jest.mock('../src/config/logger', () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() }));
 jest.mock('../src/modules/bookings/bookings.service', () => ({ cancelBooking: jest.fn() }));

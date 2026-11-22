@@ -10,7 +10,7 @@ const bookingRow = (i, over = {}) => ({
   createdAt: date('01-01'), updatedAt: date('01-05'), ...over,
 });
 
-function fakePrisma({ bookings = [], payouts = [], invoices = [] } = {}) {
+function fakePrisma({ bookings = [], payouts = [] } = {}) {
   const pager = (all) => jest.fn(async ({ take, skip, cursor }) => {
     const start = cursor ? all.findIndex((r) => r.id === cursor.id) + (skip || 0) : 0;
     return all.slice(start, start + take);
@@ -18,7 +18,6 @@ function fakePrisma({ bookings = [], payouts = [], invoices = [] } = {}) {
   return {
     booking: { findMany: pager(bookings) },
     payout: { findMany: pager(payouts) },
-    platformInvoice: { findMany: pager(invoices) },
     transaction: { createMany: jest.fn(async ({ data }) => ({ count: data.length })) },
   };
 }
@@ -72,14 +71,6 @@ test('only PAID payouts become rows, with the cleaner name and the business curr
   await backfill({ prisma, ...quiet });
   expect(prisma.payout.findMany.mock.calls[0][0].where).toEqual({ status: 'PAID', paidAt: { not: null } });
   expect(inserted(prisma)[0]).toMatchObject({ type: 'CLEANER_PAYOUT', method: 'CASH', currency: 'GBP', counterpartyName: 'Ada Okafor', backfilled: true });
-});
-
-test('subscription invoices: paid and failed-open are kept; void, uncollectible and free (0) invoices are not', async () => {
-  const inv = (id, status, amountCents) => ({ id, stripeInvoiceId: `in_${id}`, amountCents, status, issuedAt: date('03-01'), paidAt: status === 'paid' ? date('03-02') : null, subscription: { businessId: 'biz1', business: { currency: 'eur' } } });
-  const prisma = fakePrisma({ invoices: [inv('1', 'paid', 2900), inv('2', 'open', 2900), inv('3', 'void', 2900), inv('4', 'uncollectible', 2900), inv('5', 'paid', 0)] });
-  await backfill({ prisma, ...quiet });
-  const rows = inserted(prisma);
-  expect(rows.map((r) => [r.stripeInvoiceId, r.status])).toEqual([['in_1', 'SUCCEEDED'], ['in_2', 'FAILED']]);
 });
 
 test('an unpaid booking with nothing to record produces no insert at all', async () => {

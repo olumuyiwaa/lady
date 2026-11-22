@@ -78,14 +78,6 @@ describe('event builders', () => {
     expect(p('STRIPE')).toMatchObject({ type: 'CLEANER_PAYOUT', direction: 'OUT', dedupeKey: 'payout:po1', counterpartyName: 'Ada', occurredAt: new Date('2026-02-01') });
   });
 
-  test('a subscription invoice is OUT for the business, FAILED unless paid', () => {
-    const ok = b.subscriptionInvoice({ businessId: 'biz1', invoiceId: 'in_1', amountCents: 2900, currency: 'eur', paid: true });
-    const bad = b.subscriptionInvoice({ businessId: 'biz1', invoiceId: 'in_1', amountCents: 2900, currency: 'eur', paid: false });
-    expect(ok).toMatchObject({ type: 'SUBSCRIPTION', direction: 'OUT', status: 'SUCCEEDED', counterpartyName: 'Tod Cleaning Services' });
-    expect(bad.status).toBe('FAILED');
-    expect(ok.dedupeKey).toBe(bad.dedupeKey); // same invoice, one row
-  });
-
   test('an unknown currency stays null so the service uses the business currency, not a hard-coded EUR', () => {
     expect(b.deposit({ booking: booking(), amountCents: 1 }).currency).toBeNull();
     expect(b.deposit({ booking: booking({ business: { currency: 'gbp' } }), amountCents: 1 }).currency).toBe('GBP');
@@ -147,12 +139,8 @@ describe('rowsFromBooking (backfill)', () => {
     expect(keys(b.rowsFromBooking(input))).toEqual(keys(b.rowsFromBooking(input)));
   });
 
-  test('payout and platform-invoice rows are backfilled and flagged', () => {
+  test('payout rows are backfilled and flagged', () => {
     const p = b.rowFromPayout({ id: 'po1', businessId: 'biz1', cleanerId: 'c1', totalCents: 9000, method: 'MANUAL_CASH', paidAt: new Date('2026-02-01') }, { cleanerName: 'Ada', currency: 'eur' });
     expect(p).toMatchObject({ backfilled: true, method: 'CASH', currency: 'EUR', amountCents: 9000 });
-    const paid = b.rowFromPlatformInvoice({ id: 'pi1', stripeInvoiceId: 'in_1', amountCents: 2900, status: 'paid', paidAt: new Date('2026-02-02'), issuedAt: new Date('2026-02-01') }, { businessId: 'biz1', currency: 'eur' });
-    const open = b.rowFromPlatformInvoice({ id: 'pi2', stripeInvoiceId: 'in_2', amountCents: 2900, status: 'open', issuedAt: new Date('2026-03-01') }, { businessId: 'biz1', currency: 'eur' });
-    expect(paid).toMatchObject({ status: 'SUCCEEDED', occurredAt: new Date('2026-02-02'), backfilled: true });
-    expect(open).toMatchObject({ status: 'FAILED', occurredAt: new Date('2026-03-01') });
   });
 });

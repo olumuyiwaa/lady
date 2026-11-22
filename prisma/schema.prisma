@@ -103,13 +103,6 @@ model OtpCode {
 // BUSINESS (TENANT)
 // ============================================================
 
-enum SubscriptionStatus {
-  TRIALING
-  ACTIVE
-  PAST_DUE
-  CANCELED
-}
-
 model Business {
   id           String   @id @default(cuid())
   name         String
@@ -126,7 +119,6 @@ model Business {
   // ("nl" | "en"). Without it every first visit was served in the browser's
   // language, so crawlers (which send none) indexed Dutch businesses in English.
   defaultLocale String  @default("nl")
-  isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -145,7 +137,6 @@ model Business {
   // makes the client send no `stripeAccount` header, and the seed marks the
   // account charges-enabled. There is no platform fee. The column names date
   // from the multi-tenant platform this was forked from.
-  // (BusinessSubscription below is unused here: nothing enforces a plan.)
   stripeConnectedAccountId   String?                    @unique
   stripeConnectOnboarded     Boolean                    @default(false)
   stripeChargesEnabled       Boolean                    @default(false)
@@ -198,7 +189,6 @@ model Business {
   reviews              Review[]
   conversations        Conversation[]
   notifications        Notification[]
-  subscription         BusinessSubscription?
   pricing              BusinessPricing?
   coupons              Coupon[]
   auditLogs            AuditLog[]
@@ -513,53 +503,6 @@ model BusinessMember {
 
   @@unique([businessId, userId])
   @@index([businessId])
-}
-
-// ============================================================
-// SUBSCRIPTIONS (Tod Cleaning Services -> Business billing only)
-// ============================================================
-
-model SubscriptionPlan {
-  id                String  @id @default(cuid())
-  name              String  @unique // Starter | Growth | Pro
-  stripePriceId     String  @unique
-  maxCleaners       Int?
-  monthlyPriceCents Int
-  features          Json?
-  isActive          Boolean @default(true)
-
-  subscriptions BusinessSubscription[]
-}
-
-model BusinessSubscription {
-  id                   String             @id @default(cuid())
-  businessId           String             @unique
-  business             Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  planId               String
-  plan                 SubscriptionPlan   @relation(fields: [planId], references: [id])
-  stripeCustomerId     String             @unique
-  stripeSubscriptionId String?            @unique
-  status               SubscriptionStatus @default(TRIALING)
-  trialEndsAt          DateTime?
-  currentPeriodEnd     DateTime?
-  canceledAt           DateTime?
-  createdAt            DateTime           @default(now())
-  updatedAt            DateTime           @updatedAt
-
-  invoices PlatformInvoice[]
-}
-
-model PlatformInvoice {
-  id              String               @id @default(cuid())
-  subscriptionId  String
-  subscription    BusinessSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
-  stripeInvoiceId String               @unique
-  amountCents     Int
-  status          String // paid | open | void | uncollectible
-  issuedAt        DateTime
-  paidAt          DateTime?
-
-  @@index([subscriptionId])
 }
 
 // ============================================================
@@ -1773,7 +1716,7 @@ model InvoiceCounter {
 //
 // One row per money event, written when the event happens (Stripe webhook,
 // a payment recorded by hand, a refund, a payout). Before this table the
-// money lived in scattered Booking/Payout/PlatformInvoice columns that hold a
+// money lived in scattered Booking/Payout columns that hold a
 // single value each and have no date for the main job payment, so a dated,
 // per-event history could not be rebuilt from them.
 //
@@ -1791,7 +1734,6 @@ enum TransactionType {
   REFUND
   DISPUTE
   CLEANER_PAYOUT
-  SUBSCRIPTION // the business paying Tod Cleaning Services
 }
 
 // Relative to the business: IN = money received, OUT = money paid or returned.
@@ -1839,7 +1781,6 @@ model Transaction {
   customerId        String?
   cleanerId         String?
   payoutId          String?
-  platformInvoiceId String?
 
   stripePaymentIntentId String?
   stripeRefundId        String?

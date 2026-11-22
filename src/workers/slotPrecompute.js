@@ -7,7 +7,7 @@ const scheduler = require('../lib/scheduler');
 const cache = require('../lib/cache');
 
 async function computeForDate(date) {
-  const businesses = await prisma.business.findMany({ where: { isActive: true }, select: { id: true } });
+  const businesses = await prisma.business.findMany({ select: { id: true } });
   for (const b of businesses) {
     const services = await prisma.service.findMany({ where: { businessId: b.id, isActive: true } });
     for (const s of services) {

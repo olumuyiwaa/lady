@@ -3,7 +3,7 @@ const logger = require('../../config/logger');
 const { zonedWallTimeToUtc, isValidTimeZone } = require('../../utils/timezone');
 const { fullName } = require('./transactions.builders');
 
-const TYPES = ['BOOKING_PAYMENT', 'DEPOSIT', 'TIP', 'REFUND', 'DISPUTE', 'CLEANER_PAYOUT', 'SUBSCRIPTION'];
+const TYPES = ['BOOKING_PAYMENT', 'DEPOSIT', 'TIP', 'REFUND', 'DISPUTE', 'CLEANER_PAYOUT'];
 const DIRECTIONS = ['IN', 'OUT'];
 const STATUSES = ['SUCCEEDED', 'PENDING', 'FAILED', 'REVERSED'];
 const METHODS = ['STRIPE', 'CASH', 'BANK_TRANSFER', 'INVOICE', 'OTHER'];
@@ -60,7 +60,7 @@ async function withSnapshots(input) {
  * scripts/backfillTransactions.js is idempotent and fills any gap.
  *
  * `updateOnConflict`: for events that settle later (a dispute closing, a failed
- * subscription invoice that is retried and paid) the existing row moves to the
+ * payment that is retried and paid) the existing row moves to the
  * new status instead of being left as it was.
  *
  * Returns true when the event is on the log (written now or already there).
@@ -308,7 +308,7 @@ function foldSummary(groups, { platform }) {
   const by = {};
   const cur = (c) => (by[c] = by[c] || {
     currency: c, inCents: 0, outCents: 0, netCents: 0, pendingOutCents: 0, count: 0, failedCount: 0, byType: {},
-    ...(platform ? { subscriptionRevenueCents: 0, stripeVolumeInCents: 0, refundedCents: 0, openDisputes: 0, failedSubscriptionPayments: 0 } : {}),
+    ...(platform ? { stripeVolumeInCents: 0, refundedCents: 0, openDisputes: 0 } : {}),
   });
 
   for (const g of groups) {
@@ -318,7 +318,6 @@ function foldSummary(groups, { platform }) {
     row.count += count;
     if (g.status === 'FAILED') {
       row.failedCount += count;
-      if (platform && g.type === 'SUBSCRIPTION') row.failedSubscriptionPayments += count;
       continue;
     }
     if (g.status === 'PENDING') {
@@ -335,7 +334,6 @@ function foldSummary(groups, { platform }) {
     t.amountCents += amount;
 
     if (platform) {
-      if (g.type === 'SUBSCRIPTION') row.subscriptionRevenueCents += amount;
       if (g.direction === 'IN' && g.method === 'STRIPE') row.stripeVolumeInCents += amount;
       if (g.type === 'REFUND') row.refundedCents += amount;
     }

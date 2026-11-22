@@ -226,7 +226,6 @@ async function processOnce() {
     where: {
       status: 'ACTIVE',
       nextRunDate: { lte: horizon },
-      business: { isActive: true },
     },
     include: {
       customer: { include: { addresses: true } },

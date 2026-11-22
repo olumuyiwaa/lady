@@ -18,24 +18,9 @@ const reqFor = (payload) => ({ headers: { authorization: `Bearer ${jwt.sign({ su
 
 beforeEach(() => { jest.resetAllMocks(); prisma.user.findUnique.mockResolvedValue({ id: 'u1', isActive: true, globalRole: 'USER' }); });
 
-describe('suspended businesses are locked out', () => {
-  test('staff of a deactivated business get 403 BUSINESS_SUSPENDED on every authenticated request', async () => {
-    prisma.businessMember.findFirst.mockResolvedValue({ businessId: 'b1', role: 'BUSINESS_OWNER', business: { isActive: false } });
-    const res = mkRes(); const next = jest.fn();
-    await authenticate(reqFor({ businessId: 'b1' }), res, next);
-    expect(res.status).toHaveBeenCalledWith(403);
-    expect(res.json.mock.calls[0][0].errors.code).toBe('BUSINESS_SUSPENDED');
-    expect(next).not.toHaveBeenCalled();
-  });
-  test('so do its cleaners', async () => {
-    prisma.businessMember.findFirst.mockResolvedValue(null);
-    prisma.cleanerProfile.findFirst.mockResolvedValue({ id: 'cl1', businessId: 'b1', business: { isActive: false } });
-    const res = mkRes();
-    await authenticate(reqFor({ businessId: 'b1' }), res, jest.fn());
-    expect(res.status).toHaveBeenCalledWith(403);
-  });
-  test('an active business is unaffected', async () => {
-    prisma.businessMember.findFirst.mockResolvedValue({ businessId: 'b1', role: 'BUSINESS_OWNER', business: { isActive: true } });
+describe('authenticate', () => {
+  test('staff of the business are let through with their role', async () => {
+    prisma.businessMember.findFirst.mockResolvedValue({ businessId: 'b1', role: 'BUSINESS_OWNER' });
     const req = reqFor({ businessId: 'b1' }); const next = jest.fn();
     await authenticate(req, mkRes(), next);
     expect(next).toHaveBeenCalled();
