@@ -40,6 +40,8 @@ secret in `STRIPE_WEBHOOK_SECRETS`.
 
 See [docs/LAUNCH.md](docs/LAUNCH.md): Stripe webhook and iDEAL, WhatsApp templates, assistant key, logo, legal dates and the staging walk-through. `node scripts/stagingSmoke.js` checks a deployed API.
 
+**TODO:** set the real `effectiveDate` on the Terms and Privacy pages (`lady_frontend`: `src/app/(storefront)/terms/page.tsx` and `privacy/page.tsx`). They still show the placeholder "March 2021 — Updated for 2025".
+
 ## Setup
 
 ```bash
