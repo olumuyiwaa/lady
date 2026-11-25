@@ -12,7 +12,7 @@ const financeRoles = requireRole('BUSINESS_OWNER', 'BUSINESS_MANAGER');
 
 router.get('/', financeRoles, controller.list);
 router.get('/summary', financeRoles, controller.summary);
-// Exports are the "advanced reports & exports" plan feature, like the report exports.
+// CSV export of the transaction log.
 router.get('/export', financeRoles, controller.exportCsv);
 
 module.exports = router;

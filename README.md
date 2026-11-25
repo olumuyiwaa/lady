@@ -7,7 +7,8 @@ compliance and a transaction log.
 
 It started from the multi-tenant CleanSera platform and keeps its feature set
 and database schema, but runs **one business**. There is no signup, no
-subscription plan, no super admin, no custom domains and no Stripe Connect.
+subscription plan, no super admin, no custom domains and no business-level Stripe Connect (cleaners can
+still onboard their own Stripe Connect account for payouts).
 
 Frontend: [lady_frontend](https://github.com/olumuyiwaa/lady_frontend)
 Cleaner mobile app (Flutter, built and working): [cleaner_app](https://github.com/olumuyiwaa/cleaner_app)
@@ -70,9 +71,9 @@ Workers (run alongside the API in production):
 | Dispatch scoring | Ranks cleaners per booking (proximity, rating, history with the customer, workload, customer's preferred cleaner) and explains why | `lib/matchScore.js` |
 | Travel fee | Distance-based fee added to a quote | `lib/travelFee.js` |
 | Live map | Where cleaners are and which jobs are running | `modules/dispatch/dispatch.live.js`, `GET /dispatch/live` |
-| Day planner | Proposes which cleaner takes each unassigned job with the least extra driving; nothing changes until applied. Customer times never move | `lib/dayPlanner.js`, `modules/dispatch/dispatch.plan.js`, `GET /dispatch/plan`, `POST /dispatch/plan/apply` (needs the `autoDispatch` plan feature) |
+| Day planner | Proposes which cleaner takes each unassigned job with the least extra driving; nothing changes until applied. Customer times never move | `lib/dayPlanner.js`, `modules/dispatch/dispatch.plan.js`, `GET /dispatch/plan`, `POST /dispatch/plan/apply` |
 | Complaints | Complaint tickets with SLA timers | `lib/ticketSla.js`, `modules/supportTickets/complaints.service.js` |
-| B2B accounts | Company customers with several locations, payment terms and a monthly statement (CSV). The statement is not a legal invoice | `lib/b2bAccount.js`, `modules/b2b` |
+| B2B accounts | Company customers with several locations, payment terms and a monthly VAT invoice (PDF and UBL, emailed to the company) and credit notes | `lib/b2bAccount.js`, `modules/b2b` |
 | Referrals | Admin-managed settings, abuse checks, reward promised at booking and issued when the booking completes (after a configurable hold). One reward per booking | `lib/referral.js`, `modules/referrals` |
 | Insights | Revenue, demand by weekday/hour, repeat rate, cancellations, per-cleaner rating and punctuality, plus plain-language findings | `lib/insights.js`, `GET /reports/insights?from=&to=` (default last 30 days, max range enforced) |
 

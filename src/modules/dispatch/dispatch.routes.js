@@ -8,13 +8,10 @@ const router = express.Router();
 router.use(authenticate, scopeToBusiness);
 
 router.get('/', controller.list);
-// Auto-suggested dispatch — a Growth+ feature per the pricing page. Manual
-// assignment (POST / with an explicit cleanerId) stays available on every
-// plan; only the ranked-suggestions endpoint and the auto-pick path inside
-// createAssignment (see dispatch.service.js) are gated.
+// Ranked cleaner suggestions. Manual assignment (POST / with an explicit
+// cleanerId) is always available too.
 router.get('/suggest', requireRole('BUSINESS_OWNER', 'BUSINESS_MANAGER'), controller.suggestCleaners);
-// Basic route/travel-time awareness for one cleaner's day — same "smart
-// dispatch" plan tier as /suggest above, not a separate feature flag.
+// Basic route/travel-time awareness for one cleaner's day.
 router.get('/route/:cleanerId', requireRole('BUSINESS_OWNER', 'BUSINESS_MANAGER'), controller.getCleanerDayRoute);
 // Live map: cleaner positions + jobs around now. Registered before '/:id'.
 // Day planner: propose (GET) and apply (POST) a low-driving assignment of the day's open jobs.
