@@ -81,6 +81,14 @@ router.post(
 	validate,
 	controller.reschedule
 );
+router.get('/:id/extras', requireRole('BUSINESS_OWNER', 'BUSINESS_MANAGER'), controller.listExtras);
+router.post(
+	'/:id/extras',
+	requireRole('BUSINESS_OWNER', 'BUSINESS_MANAGER'),
+	[body('addOnQuantities').isObject()],
+	validate,
+	controller.addExtras
+);
 router.post(
 	'/:id/payment',
 	requireRole('BUSINESS_OWNER', 'BUSINESS_MANAGER'),

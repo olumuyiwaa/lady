@@ -113,6 +113,13 @@ function portalRoutesFor(resolveBusiness) {
     validate,
     controller.rescheduleBooking
   );
+  router.get('/bookings/:id/extras', controller.listExtras);
+  router.post(
+    '/bookings/:id/extras',
+    [body('addOnQuantities').isObject()],
+    validate,
+    controller.addExtras
+  );
   router.post(
     '/bookings/:id/review',
     [body('rating').isInt({ min: 1, max: 5 })],

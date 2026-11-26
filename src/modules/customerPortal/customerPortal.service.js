@@ -409,6 +409,21 @@ async function cancelMyBooking(businessId, customerId, bookingId, reason) {
   );
 }
 
+/** How close to the start the customer can still add extras themselves. */
+const EXTRAS_MIN_LEAD_MS = 3 * 60 * 60 * 1000;
+
+async function listMyExtras(businessId, customerId, bookingId) {
+  await findMyBooking(businessId, customerId, bookingId);
+  return require('../bookings/bookings.service').listAvailableExtras(businessId, bookingId);
+}
+
+async function addExtrasToMyBooking(businessId, customerId, bookingId, addOnQuantities) {
+  await findMyBooking(businessId, customerId, bookingId);
+  const out = await require('../bookings/bookings.service').addExtras(businessId, bookingId, null, addOnQuantities, { minLeadMs: EXTRAS_MIN_LEAD_MS });
+  // The customer sees what they owe, not the whole booking row.
+  return { added: out.added, addedCents: out.addedCents, addedMinutes: out.addedMinutes, amountDueCents: out.amountDueCents, scheduledEnd: out.booking.scheduledEnd, quotedPriceCents: out.booking.quotedPriceCents };
+}
+
 /**
  * Customer-initiated tip on a completed booking. Creates a Checkout Session
  * for the tip amount, settled to the business's connected account with no
@@ -771,6 +786,8 @@ async function getFullOverview(businessId, customerId, portalUserId) {
 }
 
 module.exports = {
+  listMyExtras,
+  addExtrasToMyBooking,
   assertBookingInScope,
   listMyComplaintsInScope,
   setPreferences,

@@ -128,6 +128,23 @@ async function rescheduleBooking(req, res, next) {
   }
 }
 
+async function listExtras(req, res, next) {
+  try {
+    return success(res, 200, await service.listMyExtras(req.businessId, req.portalCustomerId, req.params.id));
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function addExtras(req, res, next) {
+  try {
+    const data = await service.addExtrasToMyBooking(req.businessId, req.portalCustomerId, req.params.id, req.body.addOnQuantities);
+    return success(res, 200, data, 'Extras added');
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function leaveReview(req, res, next) {
   try {
     const data = await service.leaveReview(req.businessId, req.portalCustomerId, req.params.id, req.body);
@@ -254,6 +271,8 @@ module.exports = {
   getBooking,
   cancelBooking,
   rescheduleBooking,
+  listExtras,
+  addExtras,
   leaveReview,
   tipBooking,
 };

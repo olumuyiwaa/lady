@@ -203,6 +203,17 @@ async function notifyBookingRescheduled(businessId, booking) {
   );
 }
 
+async function notifyExtrasAdded(businessId, booking, added) {
+  const names = added.map((a) => (a.quantity > 1 ? `${a.name} x${a.quantity}` : a.name)).join(', ');
+  return notifyMembers(
+      businessId,
+      'BOOKING_EXTRAS_ADDED',
+      'Extras added to a booking',
+      `Booking ${booking.id} on ${await when(businessId, booking.scheduledStart)}: ${names}.`,
+      { event: 'booking_extras_added', payload: { booking } }
+  );
+}
+
 /** Link into the customer portal of this business (where reviews, payment and invoices live). */
 async function portalUrl(businessId) {
   // The portal has its own host when PORTAL_URL is set.
@@ -310,3 +321,5 @@ async function notifyRecurringConflict(businessId, schedule, conflictingBooking,
 }
 
 module.exports.notifyRecurringConflict = notifyRecurringConflict;
+
+module.exports.notifyExtrasAdded = notifyExtrasAdded;

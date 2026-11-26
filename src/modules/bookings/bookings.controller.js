@@ -128,6 +128,23 @@ async function reschedule(req, res, next) {
   }
 }
 
+async function listExtras(req, res, next) {
+  try {
+    return success(res, 200, await service.listAvailableExtras(req.businessId, req.params.id));
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function addExtras(req, res, next) {
+  try {
+    const data = await service.addExtras(req.businessId, req.params.id, req.user.id, req.body.addOnQuantities);
+    return success(res, 200, data, 'Extras added');
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function updatePayment(req, res, next) {
   try {
     const booking = await service.updatePaymentStatus(req.businessId, req.params.id, req.user.id, req.body);
@@ -188,3 +205,6 @@ async function resumeRecurring(req, res, next) {
 }
 module.exports.pauseRecurring = pauseRecurring;
 module.exports.resumeRecurring = resumeRecurring;
+
+module.exports.listExtras = listExtras;
+module.exports.addExtras = addExtras;

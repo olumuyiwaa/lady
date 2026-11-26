@@ -913,6 +913,88 @@ async function rescheduleBooking(businessId, bookingId, actorUserId, { scheduled
   return updated;
 }
 
+/**
+ * Adds extras to a booking that has not started. The price goes up by the
+ * extras, the end time moves out by their duration (when the customer and any
+ * assigned cleaner are free for it), and what is now owed is collected the same
+ * way as the rest: after the clean, by automatic charge or payment link.
+ * Money already received is never touched, so a booking that was already paid
+ * becomes PARTIAL with just the extras outstanding.
+ */
+async function addExtras(businessId, bookingId, actorUserId, requested, { minLeadMs = 0 } = {}) {
+  const { planExtras } = require('../../lib/bookingExtras');
+  const booking = await getBookingById(businessId, bookingId);
+  const serviceAddOns = await prisma.serviceAddOn.findMany({ where: { serviceId: booking.serviceId } });
+  const plan = planExtras(booking, serviceAddOns, requested);
+
+  if (minLeadMs > 0 && new Date(booking.scheduledStart).getTime() - Date.now() < minLeadMs) {
+    const err = new Error('It is too close to the start time to add extras. Please contact us.');
+    err.status = 422;
+    throw err;
+  }
+
+  const start = new Date(booking.scheduledStart);
+  const oldEnd = new Date(booking.scheduledEnd);
+  const end = new Date(oldEnd.getTime() + plan.addedMinutes * 60 * 1000);
+
+  if (plan.addedMinutes > 0) {
+    await assertNoCustomerConflict(businessId, booking.customerId, start, end, bookingId);
+    for (const a of booking.assignments || []) {
+      const clash = await prisma.bookingAssignment.findFirst({
+        where: {
+          cleanerId: a.cleanerId,
+          bookingId: { not: bookingId },
+          booking: { scheduledStart: { lt: end }, scheduledEnd: { gt: oldEnd }, status: { not: 'CANCELLED' } },
+        },
+      });
+      if (clash) {
+        const err = new Error('The extras need more time than is free for the assigned cleaner. Please contact us.');
+        err.status = 409;
+        throw err;
+      }
+    }
+  }
+
+  // A booking marked PAID before amountPaidCents was tracked would otherwise
+  // count the new price as already paid. Freeze what was received first.
+  const data = {
+    addOns: plan.addOns,
+    quotedPriceCents: (booking.quotedPriceCents || 0) + plan.addedCents,
+    scheduledEnd: end,
+  };
+  if (booking.paymentStatus === 'PAID') {
+    if (booking.amountPaidCents == null) data.amountPaidCents = jobPaymentCents(booking);
+    if (plan.addedCents > 0) data.paymentStatus = 'PARTIAL';
+  }
+  // Guard against a concurrent change: only apply on the booking as we read it.
+  const applied = await prisma.booking.updateMany({
+    where: { id: bookingId, businessId, status: booking.status, quotedPriceCents: booking.quotedPriceCents },
+    data,
+  });
+  if (applied.count === 0) {
+    const err = new Error('The booking changed while adding extras. Please try again.');
+    err.status = 409;
+    throw err;
+  }
+  const updated = await prisma.booking.findUnique({ where: { id: bookingId } });
+
+  await audit({
+    businessId, actorUserId, action: 'BOOKING_EXTRAS_ADDED', entityType: 'Booking', entityId: bookingId,
+    metadata: { added: plan.added, addedCents: plan.addedCents, addedMinutes: plan.addedMinutes },
+  });
+  try { await notifications.notifyExtrasAdded(businessId, updated, plan.added); } catch (e) { /* non-fatal */ }
+  return { booking: updated, added: plan.added, addedCents: plan.addedCents, addedMinutes: plan.addedMinutes, amountDueCents: amountDueCents(updated) };
+}
+
+/** Extras still available to add to this booking (for the picker). */
+async function listAvailableExtras(businessId, bookingId) {
+  const { availableExtras, EDITABLE_STATUSES } = require('../../lib/bookingExtras');
+  const booking = await getBookingById(businessId, bookingId);
+  if (!EDITABLE_STATUSES.includes(booking.status)) return [];
+  const serviceAddOns = await prisma.serviceAddOn.findMany({ where: { serviceId: booking.serviceId }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] });
+  return availableExtras(booking, serviceAddOns);
+}
+
 async function updatePaymentStatus(businessId, bookingId, actorUserId, { paymentStatus, paymentNote }) {
   const existing = await getBookingById(businessId, bookingId);
   const allowed = ['UNPAID', 'PAID', 'PARTIAL', 'REFUNDED'];
@@ -1030,6 +1112,8 @@ async function createPaymentLink(businessId, bookingId, actorUserId, { successUr
 }
 
 module.exports = {
+  addExtras,
+  listAvailableExtras,
   listBookings,
   getBookingById,
   createBooking,
