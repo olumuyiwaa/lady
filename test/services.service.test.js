@@ -85,3 +85,30 @@ describe('editing add-ons', () => {
     expect(r).toMatchObject({ name: 'Windows', priceCents: 900, extraMinutes: 0 });
   });
 });
+
+describe('add-on marketplace fields', () => {
+  beforeEach(() => {
+    prisma.service.findFirst.mockResolvedValue({ id: 's1', businessId: 'biz', addOns: [] });
+    prisma.serviceAddOn.create.mockImplementation(async ({ data }) => ({ id: 'a1', ...data }));
+    prisma.serviceAddOn.findFirst.mockResolvedValue({ id: 'a1', serviceId: 's1' });
+    prisma.serviceAddOn.update.mockImplementation(async ({ data }) => ({ id: 'a1', ...data }));
+  });
+
+  test('a new extra is offered, not pinned, and unordered unless said otherwise', async () => {
+    const r = await svc.addAddOn('biz', 's1', { name: 'Oven', priceCents: 2500 });
+    expect(r).toMatchObject({ isActive: true, featured: false, sortOrder: 0, description: null });
+  });
+
+  test('description, pin, visibility and order can be set and are validated', async () => {
+    const r = await svc.addAddOn('biz', 's1', { name: 'Oven', description: '  Inside and racks  ', featured: true, isActive: false, sortOrder: 3 });
+    expect(r).toMatchObject({ description: 'Inside and racks', featured: true, isActive: false, sortOrder: 3 });
+    await expect(svc.addAddOn('biz', 's1', { name: 'Oven', description: 'x'.repeat(301) })).rejects.toMatchObject({ status: 422 });
+    await expect(svc.updateAddOn('biz', 's1', 'a1', { featured: 'yes' })).rejects.toMatchObject({ status: 422 });
+    await expect(svc.updateAddOn('biz', 's1', 'a1', { isActive: 1 })).rejects.toMatchObject({ status: 422 });
+  });
+
+  test('an empty description clears it', async () => {
+    const r = await svc.updateAddOn('biz', 's1', 'a1', { description: '' });
+    expect(r.description).toBeNull();
+  });
+});

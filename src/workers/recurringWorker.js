@@ -40,7 +40,8 @@ async function buildOccurrence(s, address, template, start) {
   const homeDetails = (template && template.homeDetails) || {};
   const templateAddOnIds = Array.isArray(template && template.addOns) ? template.addOns.map((a) => a.id) : [];
   // Only add-ons that still exist on the service are carried forward.
-  const currentAddOns = (s.service.addOns || []).filter((a) => templateAddOnIds.includes(a.id));
+  // An extra the business has since hidden drops out of future visits.
+  const currentAddOns = (s.service.addOns || []).filter((a) => a.isActive !== false && templateAddOnIds.includes(a.id));
   const addOnQuantities = Object.fromEntries((template && Array.isArray(template.addOns) ? template.addOns : []).map((a) => [a.id, a.quantity || 1]));
   // Re-price the property answers from the first visit with today's field prices.
   const prop = await propertyPricing.resolveForBusiness(s.businessId, s.serviceId, propertyPricing.answersFromSnapshot(homeDetails.property), { lenient: true });

@@ -937,6 +937,13 @@ model ServiceAddOn {
   extraMinutes Int     @default(0)
   // How many of this extra a customer can add in one booking (1 = on/off only).
   maxQuantity  Int     @default(1)
+  // Shown under the name in the booking form (what is included).
+  description  String?
+  // Hidden extras are not offered or priced for new bookings; bookings already made keep theirs.
+  isActive     Boolean @default(true)
+  // Pinned as "recommended" by the business, ahead of what the data suggests.
+  featured     Boolean @default(false)
+  sortOrder    Int     @default(0)
 
   @@index([serviceId])
 }

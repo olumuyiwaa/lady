@@ -70,6 +70,7 @@ function widgetRoutesFor(resolveBusiness) {
   router.get('/service-area', controller.serviceArea);
   router.post('/quote', [body('serviceId').notEmpty(), body('addOnQuantities').optional({ nullable: true }).isObject(), body('property').optional({ nullable: true }).isObject()], validate, controller.quote);
   router.get('/slots', controller.slots);
+  router.get('/addon-recommendations', controller.addOnRecommendations);
   router.get('/gift-cards/:code', controller.giftCardBalance);
   router.post(
     '/waitlist',

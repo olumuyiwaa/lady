@@ -4,7 +4,7 @@ const { audit } = require('../../utils/audit');
 const { pick } = require('../../utils/pick');
 
 const SERVICE_FIELDS = ['name', 'description', 'pricingModel', 'basePriceCents', 'estimatedMinutes', 'isActive', 'vatRateBps'];
-const ADDON_FIELDS = ['name', 'priceCents', 'extraMinutes', 'maxQuantity'];
+const ADDON_FIELDS = ['name', 'priceCents', 'extraMinutes', 'maxQuantity', 'description', 'isActive', 'featured', 'sortOrder'];
 
 const PRICING_MODELS = ['FLAT', 'PER_SQFT', 'PER_ROOM', 'HOURLY'];
 
@@ -61,6 +61,15 @@ function validateAddOnFields(data, { required = false } = {}) {
   if ('priceCents' in out) out.priceCents = wholeNumber(out.priceCents, 0, 10_000_000, 'priceCents');
   if ('extraMinutes' in out) out.extraMinutes = wholeNumber(out.extraMinutes, 0, 1440, 'extraMinutes');
   if ('maxQuantity' in out) out.maxQuantity = wholeNumber(out.maxQuantity, 1, 50, 'maxQuantity');
+  if ('description' in out) {
+    if (out.description === null || out.description === '') out.description = null;
+    else if (typeof out.description !== 'string' || out.description.length > 300) throw invalid('description must be text of at most 300 characters');
+    else out.description = out.description.trim();
+  }
+  for (const k of ['isActive', 'featured']) {
+    if (k in out && typeof out[k] !== 'boolean') throw invalid(`${k} must be true or false`);
+  }
+  if ('sortOrder' in out) out.sortOrder = wholeNumber(out.sortOrder, -1000, 1000, 'sortOrder');
   return out;
 }
 
@@ -81,7 +90,7 @@ async function listServices(businessId) {
   // business needs to see and re-enable something it turned off. The
   // public widget/storefront (widget.service.js) does its own
   // isActive-only filtering for customer-facing listings.
-  return prisma.service.findMany({ where: { businessId }, include: { addOns: true }, orderBy: { createdAt: 'desc' } });
+  return prisma.service.findMany({ where: { businessId }, include: { addOns: { orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] } }, orderBy: { createdAt: 'desc' } });
 }
 
 async function createService(businessId, payload) {
@@ -155,9 +164,12 @@ async function deleteService(businessId, id) {
 
 async function addAddOn(businessId, serviceId, payload) {
   await getService(businessId, serviceId); // 404s if not found / wrong business
-  const { name, priceCents, extraMinutes, maxQuantity } = validateAddOnFields(pick(payload, ADDON_FIELDS), { required: true });
+  const { name, priceCents, extraMinutes, maxQuantity, description, isActive, featured, sortOrder } = validateAddOnFields(pick(payload, ADDON_FIELDS), { required: true });
   const addOn = await prisma.serviceAddOn.create({
-    data: { serviceId, name, priceCents: priceCents || 0, extraMinutes: extraMinutes || 0, maxQuantity: maxQuantity || 1 },
+    data: {
+      serviceId, name, priceCents: priceCents || 0, extraMinutes: extraMinutes || 0, maxQuantity: maxQuantity || 1,
+      description: description || null, isActive: isActive !== false, featured: featured === true, sortOrder: sortOrder || 0,
+    },
   });
   await audit({ businessId, action: 'SERVICE_ADDON_CREATED', entityType: 'ServiceAddOn', entityId: addOn.id, metadata: { serviceId, name } });
   void revalidateStorefront(businessId);

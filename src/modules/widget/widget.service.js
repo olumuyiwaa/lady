@@ -214,6 +214,42 @@ async function maybeCreateDepositSession(businessId, booking, { saveCard = false
 }
 
 /**
+ * "Customers also add..." for the booking form: the service's extras ranked for
+ * what the customer has chosen so far (lib/addOnRecommendations.js). Only counts
+ * from the business's own recent bookings are used; the result is cached briefly
+ * because every change of selection asks again.
+ */
+async function addOnRecommendations(businessId, { serviceId, addOnIds } = {}) {
+  if (!serviceId) throw httpError(422, 'serviceId is required');
+  const rec = require('../../lib/addOnRecommendations');
+  const svc = await prisma.service.findFirst({
+    where: { id: serviceId, businessId, isActive: true },
+    include: { addOns: { where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] } },
+  });
+  if (!svc) throw httpError(404, 'Service not found');
+  if (svc.addOns.length === 0) return { recommendations: [] };
+
+  const cache = require('../../lib/cache');
+  const key = `addon-stats:${businessId}:${serviceId}`;
+  let stats = null;
+  try { stats = await cache.get(key); } catch (e) { /* no cache: compute */ }
+  if (!stats) {
+    const since = new Date(Date.now() - rec.WINDOW_DAYS * 24 * 60 * 60 * 1000);
+    const past = await prisma.booking.findMany({
+      where: { businessId, serviceId, status: { not: 'CANCELLED' }, createdAt: { gte: since } },
+      select: { addOns: true },
+      orderBy: { createdAt: 'desc' },
+      take: rec.MAX_BOOKINGS_READ,
+    });
+    stats = rec.tally(past);
+    try { await cache.set(key, stats, 600); } catch (e) { /* fine */ }
+  }
+
+  const selectedIds = String(addOnIds || '').split(',').map((x) => x.trim()).filter(Boolean);
+  return { recommendations: rec.rankAddOns({ addOns: svc.addOns, selectedIds, stats }) };
+}
+
+/**
  * Public balance check for the widget's "apply a gift card" field —
  * intentionally returns the minimum needed to let the customer confirm a
  * code is real and see what's on it, not the full row (no recipient PII,
@@ -314,7 +350,7 @@ async function getStorefront(businessId) {
   }
   const services = await prisma.service.findMany({
     where: { businessId, isActive: true },
-    include: { addOns: true },
+    include: { addOns: { where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] } },
   });
   const areaCount = await prisma.serviceArea.count({ where: { businessId } });
   const onboardingComplete =
@@ -442,7 +478,7 @@ async function quote(businessId, {
 } = {}) {
   const service = await prisma.service.findFirst({
     where: { id: serviceId, businessId, isActive: true },
-    include: { addOns: true },
+    include: { addOns: { where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] } },
   });
   if (!service) throw httpError(404, 'Service not found');
 
@@ -782,6 +818,7 @@ module.exports = {
   submitBooking,
   maybeCreateDepositSession,
   checkGiftCardBalance,
+  addOnRecommendations,
   applyGiftCardToBooking,
   upsertGuestCustomer,
   toPublicBusiness,
@@ -803,7 +840,7 @@ async function slots(businessId, query) {
   if (!serviceId) throw httpError(422, 'serviceId is required');
   if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw httpError(422, 'date must be YYYY-MM-DD');
 
-  const svc = await prisma.service.findFirst({ where: { id: serviceId, businessId, isActive: true }, include: { addOns: true } });
+  const svc = await prisma.service.findFirst({ where: { id: serviceId, businessId, isActive: true }, include: { addOns: { where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] } } });
   if (!svc) throw httpError(404, 'Service not found');
 
   const tz = await getBusinessTimezone(businessId);

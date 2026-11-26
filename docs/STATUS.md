@@ -6,7 +6,7 @@ Based on code review; launch configuration is in [LAUNCH.md](LAUNCH.md).
 | Module | Status | Notes |
 |---|---|---|
 | 1. Public website and localisation | Done | NL/EN routes with hreflang, sitemap, `llms.txt`, JSON-LD, B2B landing page, Dutch postcode and address lookup. |
-| 2. Booking engine and pricing | Mostly done | Booking wizard, add-ons, coupons, gift cards, frequency discounts, waiting list, Stripe checkout (iDEAL, Bancontact, SEPA through Stripe settings). |
+| 2. Booking engine and pricing | Mostly done | Booking wizard, add-on marketplace (descriptions, pinned and hidden extras, "customers also add" suggestions), coupons, gift cards, frequency discounts, waiting list, Stripe checkout (iDEAL, Bancontact, SEPA through Stripe settings). |
 | 3. Customer portal | Done | Timeline, chat, quality checklist, cleaner preference, invoices, referrals (default give €20 / get €20). |
 | 4. Cleaner app | Done | Flutter app built and working: jobs, GPS check-in, checklists, before/after photos, earnings, leave, offline queue, background location, NL/EN. Not yet in the stores. |
 | 5. Operations command centre | Done | Live map, calendar, match scoring, travel fee, complaint tickets with SLA, "Plan the day". |
@@ -16,9 +16,10 @@ Based on code review; launch configuration is in [LAUNCH.md](LAUNCH.md).
 ## Open items
 
 Features
-- **Smart add-on marketplace:** add-ons are plain per-service options; there is no recommendation or upsell logic yet.
 - **Payment gateways:** Stripe only. Confirm with the client whether a second provider is expected.
-- **Route optimisation:** the day planner chooses which cleaner takes each unassigned job and minimises driving. It does not reorder a day's stops, because customer times are fixed.
+- **Add-on suggestions are statistical.** They come from the business's last 180 days of bookings of the same service (counts only, no personal data) and need about 10 bookings before a percentage is shown; until then only pinned extras are suggested. Adding an extra to a booking that already exists is not built.
+- **Charging after the clean (new, untested against live Stripe).** Customers who tick "charge me after the clean" save a card or SEPA mandate; completing the job charges what is still owed, once. Needs `prisma migrate deploy`, the `payment_intent.succeeded` and `payment_intent.payment_failed` webhook events enabled, and a test with a real Stripe test account (a card, an iDEAL-created SEPA mandate, a declined card, 3-D Secure) before launch.
+- **Route optimisation.** A day's order is fixed by customer times, so what is optimised is who does which job: the planner builds greedily, then improves by moving and swapping jobs. "Also review jobs that already have a cleaner" lets it hand already-assigned jobs to a closer cleaner (single-cleaner jobs not started and 3 hours or more away, never a customer's preferred cleaner); both cleaners are notified.
 
 Launch
 - Stripe webhook and an iDEAL test payment; WhatsApp templates approved; `ANTHROPIC_API_KEY`, Google Distance Matrix key and SendGrid/SMTP set.

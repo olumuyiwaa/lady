@@ -55,6 +55,14 @@ async function quote(req, res, next) {
   }
 }
 
+async function addOnRecommendations(req, res, next) {
+  try {
+    return success(res, 200, await service.addOnRecommendations(req.businessId, req.query));
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function slots(req, res, next) {
   try {
     const data = await service.slots(req.businessId, req.query);
@@ -109,4 +117,4 @@ async function contact(req, res, next) {
 }
 
 module.exports = {
-  assistant, storefront, addressLookup, serviceArea, quote, slots, submitBooking, giftCardBalance, joinWaitlist, contact };
+  assistant, storefront, addressLookup, serviceArea, quote, addOnRecommendations, slots, submitBooking, giftCardBalance, joinWaitlist, contact };
