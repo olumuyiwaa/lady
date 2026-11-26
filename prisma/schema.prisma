@@ -842,6 +842,12 @@ model Customer {
   // redirect for every single visit.
   stripeCustomerId       String?
   defaultPaymentMethodId String?
+  // Saved only with the customer's explicit consent (offSessionConsentAt). Brand and
+  // last4 are display-only ("Visa ending 4242"); type is card or sepa_debit.
+  offSessionConsentAt    DateTime?
+  paymentMethodType      String?
+  paymentMethodBrand     String?
+  paymentMethodLast4     String?
 
   addresses          CustomerAddress[]
   bookings           Booking[]
@@ -1082,6 +1088,12 @@ model Booking {
   stripePaymentIntentId   String?
   amountPaidCents         Int?
   autoChargeOnComplete    Boolean            @default(false)
+  // Off-session charge of the saved payment method when the job is completed.
+  // Status: PROCESSING | SUCCEEDED | FAILED | ACTION_REQUIRED. The intent id is
+  // set once, atomically, so a job is never charged twice.
+  autoChargeIntentId      String?            @unique
+  autoChargeStatus        String?
+  autoChargeAttemptedAt   DateTime?
   paymentNote             String?
   cancelReason            String?
   reminderSentAt          DateTime?

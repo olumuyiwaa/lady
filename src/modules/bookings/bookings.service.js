@@ -437,10 +437,11 @@ async function completeBooking(businessId, bookingId, actorUserId, options = {})
     entityId: bookingId,
   });
 
-  // Payment request: a Checkout link for whatever is still owed. One
-  // implementation for both completion paths (createPaymentLink also stores the
-  // session on the booking). Full off-session capture needs a saved payment
-  // method / SEPA mandate - not built yet.
+  // Payment request. A customer who agreed to be charged after the clean, and
+  // has a saved card or SEPA mandate, is charged automatically (autoCharge.js
+  // falls back to the link below if that cannot complete). Everyone else gets a
+  // Checkout link for whatever is still owed - one implementation for both
+  // completion paths (createPaymentLink also stores the session on the booking).
   if (
     (booking.autoChargeOnComplete || paymentRequest) &&
     booking.paymentStatus !== 'PAID' &&
@@ -449,8 +450,15 @@ async function completeBooking(businessId, bookingId, actorUserId, options = {})
     amountDueCents(booking) > 0
   ) {
     try {
-      const { url } = await createPaymentLink(businessId, bookingId, actorUserId);
-      await notifications.sendCustomerPaymentLink(businessId, booking, booking.customer, url);
+      const charged = booking.autoChargeOnComplete
+        ? await require('./autoCharge').attemptAutoCharge({ ...booking, customer: booking.customer }, actorUserId)
+        : { outcome: 'skipped' };
+      // 'fallback' already sent the link; 'succeeded'/'processing' need none, and
+      // an attempt already made (a repeat completion) must not add a second payment path.
+      if (charged.outcome === 'skipped' && charged.reason !== 'already_attempted') {
+        const { url } = await createPaymentLink(businessId, bookingId, actorUserId);
+        await notifications.sendCustomerPaymentLink(businessId, booking, booking.customer, url);
+      }
     } catch (chargeErr) {
       logger.error('Payment request on completion failed', { bookingId, error: chargeErr.message });
       // Non-fatal - the job is still completed

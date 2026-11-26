@@ -1,7 +1,7 @@
 const prisma = require('../../config/database');
 const { normalizePhone, findCustomerByPhone } = require('../../lib/phone');
 const { isWithinServiceAreas } = require('../../utils/geo');
-const { createAncillaryCheckoutSession } = require('../../lib/stripeClient');
+const { createAncillaryCheckoutSession, createSetupCheckoutSession } = require('../../lib/stripeClient');
 const { toPublicBranding } = require('../../lib/branding');
 const { depositHoldMinutes } = require('../../lib/depositHold');
 const { assertWithinBusinessHours } = require('../../lib/businessHours');
@@ -141,10 +141,17 @@ async function resolveCoordinates(hasAreas, { latitude, longitude, postalCode, a
   return found || { latitude: latitude ?? null, longitude: longitude ?? null };
 }
 
-async function maybeCreateDepositSession(businessId, booking) {
+/**
+ * Takes the customer to a Stripe page when one is needed at booking time: the
+ * deposit, or (when they agreed to be charged after the clean and nothing is
+ * due now) just saving their card or SEPA mandate. `saveCard` is that consent;
+ * without it nothing is kept. Returns { url, sessionId, ... } or null.
+ */
+async function maybeCreateDepositSession(businessId, booking, { saveCard = false } = {}) {
   const pricing = require('../../lib/pricing');
   const depositRequiredCents = await pricing.computeDepositCents(businessId, booking.quotedPriceCents);
-  if (!depositRequiredCents || depositRequiredCents < 50) return null;
+  const needsDeposit = !!depositRequiredCents && depositRequiredCents >= 50;
+  if (!needsDeposit && !saveCard) return null;
 
   const business = await prisma.business.findUnique({
     where: { id: businessId },
@@ -160,6 +167,26 @@ async function maybeCreateDepositSession(businessId, booking) {
   if (business.preferredPaymentCollection === 'MANUAL_OFFLINE') return null;
 
   const customer = await prisma.customer.findUnique({ where: { id: booking.customerId } });
+  const hasSavedMethod = !!(customer?.defaultPaymentMethodId && customer?.offSessionConsentAt);
+
+  // Agreed to pay after the clean: the booking is flagged, and the card is saved
+  // now unless one is already on file.
+  if (saveCard) {
+    await prisma.booking.update({ where: { id: booking.id }, data: { autoChargeOnComplete: true } });
+  }
+  if (!needsDeposit) {
+    if (hasSavedMethod) return null;
+    const setup = await createSetupCheckoutSession({
+      bookingId: booking.id,
+      businessId,
+      customerId: customer.id,
+      connectedAccountId: business.stripeConnectedAccountId,
+      customerEmail: customer.email || undefined,
+      stripeCustomerId: customer.stripeCustomerId || undefined,
+      currency: business.currency,
+    });
+    return { url: setup.url, sessionId: setup.id, kind: 'save_card', depositRequiredCents: 0 };
+  }
 
   const session = await createAncillaryCheckoutSession({
     purpose: 'deposit',
@@ -170,6 +197,9 @@ async function maybeCreateDepositSession(businessId, booking) {
     currency: business.currency,
     customerEmail: customer?.email || undefined,
     description: `Deposit for booking ${booking.id}`,
+    saveCard: !!saveCard,
+    customerId: customer?.id,
+    stripeCustomerId: saveCard ? customer?.stripeCustomerId || undefined : undefined,
     // The slot is held only while the customer can still pay; an unpaid
     // deposit session expiring cancels the booking (webhook + sweeper).
     expiresInMinutes: depositHoldMinutes(),
@@ -601,7 +631,7 @@ async function submitBooking(businessId, payload) {
     addressLine1, city, postalCode,
     serviceId, addOnIds = [], addOnQuantities, property, scheduledStart,
     couponCode, giftCardCode, referralCode,
-    rooms, bathrooms, sqft, frequency,
+    rooms, bathrooms, sqft, frequency, saveCard,
   } = payload;
 
   if (!scheduledStart || Number.isNaN(new Date(scheduledStart).getTime())) throw httpError(422, 'scheduledStart is required');
@@ -659,7 +689,7 @@ async function submitBooking(businessId, payload) {
     try { const notifications = require('../notifications/notifications.service'); await notifications.notifyBookingCreated(businessId, booking); await notifications.sendCustomerBookingConfirmation(businessId, booking, customer); } catch (e) {}
     await maybeCreateRecurringSchedule(businessId, booking, customer, frequency);
     let deposit = null;
-    try { deposit = await maybeCreateDepositSession(businessId, booking); } catch (e) { /* non-fatal — booking still succeeds without card collection */ }
+    try { deposit = await maybeCreateDepositSession(businessId, booking, { saveCard: saveCard === true }); } catch (e) { /* non-fatal — booking still succeeds without card collection */ }
     let giftCard = null;
     try { giftCard = await applyGiftCardToBooking(businessId, booking, giftCardCode); } catch (e) { /* non-fatal — booking still succeeds without the gift card applied */ }
     return { ...booking, deposit, giftCard };
@@ -739,7 +769,7 @@ async function submitBooking(businessId, payload) {
   }
 
   let deposit = null;
-  try { deposit = await maybeCreateDepositSession(businessId, booking); } catch (e) { /* non-fatal */ }
+  try { deposit = await maybeCreateDepositSession(businessId, booking, { saveCard: saveCard === true }); } catch (e) { /* non-fatal */ }
   let giftCard = null;
   try { giftCard = await applyGiftCardToBooking(businessId, booking, giftCardCode); } catch (e) { /* non-fatal — booking still succeeds without the gift card applied */ }
   return { ...booking, deposit, giftCard, referralCode: customerReferralCode, referralDiscountCents };

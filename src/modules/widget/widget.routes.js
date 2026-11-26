@@ -50,6 +50,7 @@ const bookingValidators = [
   body('referralCode').optional().isString().isLength({ max: 20 }),
   body('language').optional({ nullable: true }).isIn(['nl', 'en']),
   body('whatsappOptIn').optional({ nullable: true }).isBoolean().toBoolean(),
+  body('saveCard').optional({ nullable: true }).isBoolean({ strict: true }),   // consent to be charged after the clean
 ];
 
 /** Mounts the storefront/quote/slots/bookings endpoints behind whichever tenant-resolution middleware is passed in. */

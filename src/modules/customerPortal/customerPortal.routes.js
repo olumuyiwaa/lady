@@ -42,6 +42,9 @@ function portalRoutesFor(resolveBusiness) {
 
   router.get('/overview', controller.getOverview);
   router.get('/referral', requirePortalAdmin, controller.getReferral);
+  // The card or SEPA mandate saved for charging after a clean (with consent).
+  router.get('/payment-method', requirePortalAdmin, controller.getPaymentMethod);
+  router.delete('/payment-method', requirePortalAdmin, controller.removePaymentMethod);
   router.get('/cleaners', requirePortalAdmin, controller.listMyCleaners);
   router.put(
     '/preferences/cleaner',

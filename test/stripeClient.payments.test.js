@@ -49,8 +49,8 @@ describe('stripeClient payments', () => {
     await client.createBookingCheckoutSession({ bookingId: 'b', businessId: 'x', connectedAccountId: 'acct_biz', amountCents: 5000, currency: 'eur' });
     const [params, opts] = mockStripe.checkout.sessions.create.mock.calls[0];
     expect(opts).toEqual({ stripeAccount: 'acct_biz' });
-    // 0% fee: no application_fee_amount. setup_future_usage is sent so the card can be reused for recurring jobs.
-    expect(params.payment_intent_data).toEqual({ setup_future_usage: 'off_session' });
+    // 0% fee: no application_fee_amount. Nothing is saved without the customer's consent.
+    expect(params.payment_intent_data).toEqual({});
     expect(JSON.stringify(params)).not.toContain('transfer_data');
     expect(params.metadata).toMatchObject({ bookingId: 'b', purpose: 'job_payment' });
   });
@@ -58,7 +58,17 @@ describe('stripeClient payments', () => {
   test('an application fee is only sent when configured', async () => {
     process.env.PLATFORM_APPLICATION_FEE_BPS = '150';
     await client.createBookingCheckoutSession({ bookingId: 'b', businessId: 'x', connectedAccountId: 'acct_biz', amountCents: 10000 });
-    expect(mockStripe.checkout.sessions.create.mock.calls[0][0].payment_intent_data).toEqual({ setup_future_usage: 'off_session', application_fee_amount: 150 });
+    expect(mockStripe.checkout.sessions.create.mock.calls[0][0].payment_intent_data).toEqual({ application_fee_amount: 150 });
+  });
+
+  test('the payment method is only kept for later charges when the customer consented', async () => {
+    await client.createAncillaryCheckoutSession({ purpose: 'deposit', bookingId: 'b', businessId: 'x', connectedAccountId: 'acct_biz', amountCents: 5000, saveCard: true, customerId: 'c1', stripeCustomerId: 'cus_1' });
+    const params = mockStripe.checkout.sessions.create.mock.calls[0][0];
+    expect(params.payment_intent_data.setup_future_usage).toBe('off_session');
+    expect(params.metadata).toMatchObject({ saveCard: '1', customerId: 'c1' });
+    // an existing Stripe customer is used instead of an e-mail address
+    expect(params.customer).toBe('cus_1');
+    expect(params.customer_email).toBeUndefined();
   });
 
   test('payment methods are dynamic by default so iDEAL follows the account settings', async () => {

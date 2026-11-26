@@ -112,7 +112,17 @@ async function handle(req, res) {
   try {
     if (type === 'checkout.session.completed' || type === 'checkout.session.async_payment_succeeded') {
       const meta = obj.metadata || {};
-      if (obj.payment_status && obj.payment_status !== 'paid') {
+      // The customer agreed to be charged after the clean: remember the card or
+      // SEPA mandate they just used. Secondary to recording the payment, so a
+      // Stripe hiccup here is logged and the booking falls back to a payment link.
+      if (meta.saveCard === '1' && (obj.mode === 'setup' || obj.payment_status === 'paid')) {
+        try {
+          await require('../bookings/autoCharge').saveMethodFromSession(obj, event.account || require('../../lib/stripeClient').DIRECT_ACCOUNT);
+        } catch (saveErr) {
+          logger.error('could not save the customer payment method', { sessionId: obj.id, error: saveErr.message });
+        }
+      }
+      if (obj.mode !== 'setup' && obj.payment_status && obj.payment_status !== 'paid') {
         // Asynchronous payment methods (SEPA debit, bank redirects) complete the
         // session before money arrives; checkout.session.async_payment_succeeded
         // follows when it does. Do not mark anything paid yet.
@@ -228,6 +238,14 @@ async function handle(req, res) {
           // A tip was already recorded from a different session: this payment is a duplicate.
           await refundDuplicateTip(event, booking, obj);
         }
+      }
+    } else if (type === 'payment_intent.succeeded' || type === 'payment_intent.payment_failed') {
+      // Only the automatic charges made at job completion; Checkout payments are
+      // handled through their session above.
+      if (obj.metadata?.purpose === 'auto_charge') {
+        const autoCharge = require('../bookings/autoCharge');
+        if (type === 'payment_intent.succeeded') await autoCharge.settleAutoCharge(obj);
+        else await autoCharge.failAutoCharge(obj);
       }
     } else if (type === 'checkout.session.expired') {
       // An unpaid deposit session ran out: release the slot it was holding.

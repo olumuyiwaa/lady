@@ -285,6 +285,12 @@ async function createDirectCheckoutSession({
   description,
   applyPlatformFee = true,
   expiresInMinutes,
+  // Keep the payment method for charging after the clean. Only with the customer's
+  // consent (saveCard): without it nothing is saved. customerId is our Customer row,
+  // stripeCustomerId an existing Stripe customer to attach the method to.
+  saveCard = false,
+  customerId,
+  stripeCustomerId,
 }) {
   if (!process.env.STRIPE_SECRET_KEY) {
     const err = new Error('STRIPE_SECRET_KEY is not configured');
@@ -319,23 +325,114 @@ async function createDirectCheckoutSession({
           quantity: 1,
         },
       ],
-      // Save the payment method from this Checkout for later off-session
-      // charges (see chargeSavedPaymentMethod below). Without this, every
-      // recurring job needs the customer to redirect through iDEAL/Checkout
-      // again — iDEAL itself has no recurring-charge mode.
+      // With consent, save the payment method for later off-session charges (see
+      // chargeSavedPaymentMethod below). iDEAL has no recurring mode of its own;
+      // Stripe turns it into a SEPA Direct Debit mandate when this is set.
       payment_intent_data: {
-        setup_future_usage: 'off_session',
+        ...(saveCard ? { setup_future_usage: 'off_session' } : {}),
         // Omit entirely when 0 so a 0%-fee deployment never sends application_fee_amount: 0.
         ...(applicationFeeAmount > 0 ? { application_fee_amount: applicationFeeAmount } : {}),
       },
-      customer_email: customerEmail || undefined,
+      // Stripe accepts either an existing customer or an e-mail, not both.
+      ...(stripeCustomerId ? { customer: stripeCustomerId } : { customer_email: customerEmail || undefined }),
       success_url: successUrl || `${base}/portal?payment=success&bookingId=${bookingId}`,
       cancel_url: cancelUrl || `${base}/portal?payment=cancelled&bookingId=${bookingId}`,
       ...(expiresInMinutes ? { expires_at: Math.floor(Date.now() / 1000) + Math.round(expiresInMinutes * 60) } : {}),
-      metadata: { bookingId, businessId, purpose },
+      metadata: { bookingId, businessId, purpose, ...(saveCard && customerId ? { saveCard: '1', customerId } : {}) },
     },
     acct(connectedAccountId)
   );
+}
+
+/**
+ * Checkout in setup mode: saves a card or SEPA Direct Debit mandate and charges
+ * nothing. Used when the customer agreed to be charged after the clean but no
+ * deposit is due at booking time, so no payment page would otherwise be shown.
+ * (iDEAL cannot be used here; it only works as a payment that sets up a mandate.)
+ */
+async function createSetupCheckoutSession({
+  bookingId,
+  businessId,
+  customerId,
+  connectedAccountId,
+  customerEmail,
+  stripeCustomerId,
+  currency = defaultCurrency(),
+  successUrl,
+  cancelUrl,
+  expiresInMinutes,
+}) {
+  if (!process.env.STRIPE_SECRET_KEY) {
+    const err = new Error('STRIPE_SECRET_KEY is not configured');
+    err.status = 503;
+    throw err;
+  }
+  if (!connectedAccountId) {
+    const err = new Error('Business has not completed Stripe onboarding');
+    err.status = 402;
+    throw err;
+  }
+  const base = process.env.APP_URL || 'http://localhost:3000';
+  const isEur = (currency || defaultCurrency()).toLowerCase() === 'eur';
+  return stripe.checkout.sessions.create(
+    {
+      mode: 'setup',
+      payment_method_types: isEur ? ['card', 'sepa_debit'] : ['card'],
+      currency: (currency || defaultCurrency()).toLowerCase(),
+      ...(stripeCustomerId ? { customer: stripeCustomerId } : { customer_email: customerEmail || undefined }),
+      success_url: successUrl || `${base}/portal?payment=saved&bookingId=${bookingId}`,
+      cancel_url: cancelUrl || `${base}/portal?payment=cancelled&bookingId=${bookingId}`,
+      ...(expiresInMinutes ? { expires_at: Math.floor(Date.now() / 1000) + Math.round(expiresInMinutes * 60) } : {}),
+      metadata: { bookingId, businessId, purpose: 'save_card', saveCard: '1', customerId },
+    },
+    acct(connectedAccountId)
+  );
+}
+
+/**
+ * The reusable payment method behind a completed Checkout Session (payment or
+ * setup mode): { stripeCustomerId, paymentMethodId, type, brand, last4 } or null.
+ * For iDEAL payments the reusable method is the SEPA Direct Debit one Stripe
+ * generated from it, not the iDEAL method itself.
+ */
+async function reusablePaymentMethodFromSession(session, connectedAccountId) {
+  const stripeCustomerId = typeof session.customer === 'string' ? session.customer : session.customer?.id || null;
+  if (!stripeCustomerId) return null;
+  const opts = acct(connectedAccountId);
+  let pmId = null;
+  if (session.setup_intent) {
+    const siId = typeof session.setup_intent === 'string' ? session.setup_intent : session.setup_intent.id;
+    const si = await stripe.setupIntents.retrieve(siId, {}, opts);
+    pmId = typeof si.payment_method === 'string' ? si.payment_method : si.payment_method?.id || null;
+  } else if (session.payment_intent) {
+    const piId = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent.id;
+    const pi = await stripe.paymentIntents.retrieve(piId, { expand: ['latest_charge'] }, opts);
+    const ch = pi.latest_charge && typeof pi.latest_charge === 'object' ? pi.latest_charge : null;
+    const generated = ch?.payment_method_details?.ideal?.generated_sepa_debit || ch?.payment_method_details?.bancontact?.generated_sepa_debit;
+    pmId = generated || (typeof pi.payment_method === 'string' ? pi.payment_method : pi.payment_method?.id || null);
+  }
+  if (!pmId) return null;
+  const pm = await stripe.paymentMethods.retrieve(pmId, {}, opts);
+  // Only methods that can be charged without the customer present.
+  if (!['card', 'sepa_debit'].includes(pm.type)) return null;
+  return {
+    stripeCustomerId,
+    paymentMethodId: pm.id,
+    type: pm.type,
+    brand: pm.type === 'card' ? pm.card?.brand || null : 'sepa',
+    last4: pm.type === 'card' ? pm.card?.last4 || null : pm.sepa_debit?.last4 || null,
+  };
+}
+
+/** Removes a saved payment method at Stripe. Best effort: an already-detached method is not an error. */
+async function detachPaymentMethod(paymentMethodId, connectedAccountId) {
+  if (!paymentMethodId) return null;
+  try {
+    return await stripe.paymentMethods.detach(paymentMethodId, {}, acct(connectedAccountId));
+  } catch (err) {
+    logger.warn('could not detach payment method', { paymentMethodId, error: err.message });
+    return null;
+  }
 }
 
 /**
@@ -355,6 +452,7 @@ async function chargeSavedPaymentMethod({
   bookingId,
   businessId,
   applyPlatformFee = true,
+  idempotencyKey,
 }) {
   if (!connectedAccountId || !stripeCustomerId || !paymentMethodId) {
     const err = new Error('Missing saved payment method for off-session charge');
@@ -372,11 +470,12 @@ async function chargeSavedPaymentMethod({
         off_session: true,
         confirm: true,
         ...(applicationFeeAmount > 0 ? { application_fee_amount: applicationFeeAmount } : {}),
-        metadata: { bookingId, businessId, purpose: 'recurring_job_payment' },
+        metadata: { bookingId, businessId, purpose: 'auto_charge' },
       },
-      acct(connectedAccountId)
+      { ...acct(connectedAccountId), ...(idempotencyKey ? { idempotencyKey } : {}) }
     );
-    return { paymentIntent: intent, requiresAction: false };
+    // 'succeeded' for cards; SEPA Direct Debit is 'processing' for a few days.
+    return { paymentIntent: intent, requiresAction: intent.status === 'requires_action' };
   } catch (err) {
     if (err.code === 'authentication_required') {
       return { paymentIntent: err.raw?.payment_intent || null, requiresAction: true };
@@ -445,6 +544,9 @@ module.exports = {
   createBookingCheckoutSession,
   createAncillaryCheckoutSession,
   chargeSavedPaymentMethod,
+  createSetupCheckoutSession,
+  reusablePaymentMethodFromSession,
+  detachPaymentMethod,
   expireCheckoutSession,
   createRefund,
   webhookSecrets,

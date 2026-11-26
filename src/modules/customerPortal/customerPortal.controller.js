@@ -19,6 +19,23 @@ async function verifyAccess(req, res, next) {
   }
 }
 
+async function getPaymentMethod(req, res, next) {
+  try {
+    const customer = await require('../../config/database').customer.findFirst({ where: { id: req.portalCustomerId, businessId: req.businessId } });
+    return success(res, 200, require('../bookings/autoCharge').describeSavedMethod(customer));
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function removePaymentMethod(req, res, next) {
+  try {
+    return success(res, 200, await require('../bookings/autoCharge').removeSavedMethod(req.businessId, req.portalCustomerId), 'Payment method removed');
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function getInvoice(req, res, next) {
   try {
     const invoices = require('../invoices/invoices.service');
@@ -205,6 +222,8 @@ const listMessages = handler((req) =>
 const postMessage = handler((req) => chat.postMessage(req.businessId, req.params.id, party(req), req.body), 201);
 
 module.exports = {
+  getPaymentMethod,
+  removePaymentMethod,
   setPreferences,
   b2bSummary,
   b2bExportCsv,
