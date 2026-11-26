@@ -3,6 +3,11 @@
  * so total driving is as low as possible, then applies the plan on request.
  * See lib/dayPlanner.js for the method. Nothing is changed until /apply.
  *
+ * With `rebalance`, jobs that already have a cleaner may also change hands when
+ * that shortens driving: only a single-cleaner job that has not started, is not
+ * about to start, and is not with the customer's preferred cleaner. Moves are
+ * proposed like assignments and only applied on request.
+ *
  * Driving between stops uses real road distance and time (Google Distance
  * Matrix, cached) when GOOGLE_DISTANCE_MATRIX_API_KEY is set; any leg it cannot
  * route is estimated. `routing` in the result says which: 'road', 'partial'
@@ -22,7 +27,23 @@ const km = (m) => Math.round(m / 100) / 10;
 const name = (u) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || null;
 const asStop = (b) => ({ id: b.id, start: b.scheduledStart, end: b.scheduledEnd, lat: b.latitude, lng: b.longitude });
 
-async function planForDate(businessId, dateStr) {
+// A job starting sooner than this is left alone: the cleaner and customer already count on it.
+const REBALANCE_MIN_NOTICE_MS = 3 * 60 * 60 * 1000;
+const MOVABLE_STATUSES = ['CONFIRMED', 'ASSIGNED'];
+
+/** Whether an already-assigned job may be offered to another cleaner. */
+function isMovable(assignment, now = Date.now()) {
+  const b = assignment.booking;
+  if (!b || !MOVABLE_STATUSES.includes(b.status)) return false;
+  if ((b.assignments || []).length !== 1) return false; // teams stay as planned
+  if (assignment.checkedInAt || assignment.isTeamLead) return false;
+  if (new Date(b.scheduledStart).getTime() - now < REBALANCE_MIN_NOTICE_MS) return false;
+  // The customer's own cleaner is not swapped for a shorter drive.
+  if (b.customer?.preferredCleanerId && b.customer.preferredCleanerId === assignment.cleanerId) return false;
+  return true;
+}
+
+async function planForDate(businessId, dateStr, { rebalance = false } = {}) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || ''));
   if (!m) throw httpError(422, 'date must be a valid YYYY-MM-DD');
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
@@ -46,20 +67,28 @@ async function planForDate(businessId, dateStr) {
     }),
     prisma.cleanerProfile.findMany({ where: { businessId, status: 'ACTIVE' }, include: { user: { select: { firstName: true, lastName: true } } } }),
   ]);
-  if (jobs.length === 0) return { date: dateStr, jobs: 0, routing: 'estimate', assignments: [], unassigned: [], totalKm: 0, naiveKm: 0, savedKm: 0 };
+  const empty = { date: dateStr, jobs: 0, rebalance, routing: 'estimate', assignments: [], moves: [], unassigned: [], totalKm: 0, naiveKm: 0, savedKm: 0 };
+  if (jobs.length === 0 && !rebalance) return empty;
 
   const existing = await prisma.bookingAssignment.findMany({
     where: { cleanerId: { in: cleaners.map((c) => c.id) }, booking: { businessId, status: { not: 'CANCELLED' }, scheduledStart: { gte: start, lt: end } } },
-    include: { booking: true },
+    include: { booking: { include: { assignments: { select: { id: true } }, customer: { select: { firstName: true, lastName: true, preferredCleanerId: true } } } } },
   });
   const stopsBy = new Map(cleaners.map((c) => [c.id, []]));
-  for (const a of existing) stopsBy.get(a.cleanerId)?.push(asStop(a.booking));
+  const movableJobs = [];
+  const now = Date.now();
+  for (const a of existing) {
+    const movable = rebalance && isMovable(a, now);
+    if (movable) movableJobs.push(a.booking);
+    stopsBy.get(a.cleanerId)?.push({ ...asStop(a.booking), movable });
+  }
+  if (jobs.length === 0 && movableJobs.length === 0) return empty;
 
   // Working hours, time off and overlaps are the scheduler's job; the planner only
   // chooses among cleaners it says can take the visit.
   const scheduler = require('../../lib/scheduler');
   const availability = new Map();
-  for (const j of jobs) {
+  for (const j of [...jobs, ...movableJobs]) {
     const free = await scheduler.findAvailableCleaners(businessId, j.scheduledStart, j.scheduledEnd, { maxDistanceMeters: 60000 });
     availability.set(j.id, new Set(free.map((c) => (c.cleaner || c).id)));
   }
@@ -79,11 +108,11 @@ async function planForDate(businessId, dateStr) {
 
   const plan = planWithSavings(
     cleaners.map((c) => ({ id: c.id, stops: stopsBy.get(c.id) })),
-    jobs.map(asStop),
+    jobs.map((j) => ({ ...asStop(j), preferredCleanerId: j.customer?.preferredCleanerId || undefined })),
     { isAvailable: (cleanerId, jobId) => availability.get(jobId)?.has(cleanerId), leg: matrix.get }
   );
 
-  const jobMap = new Map(jobs.map((j) => [j.id, j]));
+  const jobMap = new Map([...jobs, ...movableJobs].map((j) => [j.id, j]));
   const cleanerMap = new Map(cleaners.map((c) => [c.id, c]));
   const label = (j) => ({
     customerName: name(j.customer),
@@ -94,7 +123,15 @@ async function planForDate(businessId, dateStr) {
   return {
     date: dateStr,
     jobs: jobs.length,
+    rebalance,
     routing,
+    moves: (plan.moves || []).map((m) => ({
+      ...m,
+      savedKm: km(m.savedMeters),
+      fromCleanerName: name(cleanerMap.get(m.fromCleanerId)?.user),
+      toCleanerName: name(cleanerMap.get(m.toCleanerId)?.user),
+      ...label(jobMap.get(m.bookingId)),
+    })),
     assignments: plan.assignments.map((a) => ({
       bookingId: a.bookingId,
       cleanerId: a.cleanerId,
@@ -102,6 +139,7 @@ async function planForDate(businessId, dateStr) {
       addedKm: km(a.addedMeters),
       approximate: a.approximate,
       alternatives: a.alternatives,
+      preferred: !!a.preferred,
       ...label(jobMap.get(a.bookingId)),
     })),
     unassigned: plan.unassigned.map((u) => ({ ...u, ...label(jobMap.get(u.bookingId)) })),
@@ -111,10 +149,38 @@ async function planForDate(businessId, dateStr) {
   };
 }
 
-/** Applies proposed assignments one by one; each is validated by createAssignment (conflicts, status). */
-async function applyPlan(businessId, assignments, actorUserId) {
-  if (!Array.isArray(assignments) || assignments.length === 0) throw httpError(422, 'Nothing to apply');
-  if (assignments.length > 200) throw httpError(422, 'Too many assignments');
+/**
+ * Hands an already-assigned job to another cleaner. The old assignment is only
+ * removed when the job is still the single, unstarted one the plan was made for,
+ * and it is put back if the new cleaner cannot take it after all.
+ */
+async function moveAssignment(businessId, { bookingId, fromCleanerId, toCleanerId }, actorUserId) {
+  const { createAssignment, deleteAssignment } = require('./dispatch.service');
+  const current = await prisma.bookingAssignment.findMany({ where: { bookingId, booking: { businessId } } });
+  if (current.length !== 1 || current[0].cleanerId !== fromCleanerId) throw httpError(409, 'The job was reassigned since this plan was made');
+  if (current[0].checkedInAt) throw httpError(409, 'The cleaner has already started this job');
+  await deleteAssignment(businessId, current[0].id);
+  try {
+    await createAssignment(businessId, bookingId, toCleanerId, actorUserId);
+  } catch (e) {
+    try {
+      await createAssignment(businessId, bookingId, fromCleanerId, actorUserId);
+    } catch (restoreErr) {
+      require('../../config/logger').error('could not restore assignment after a failed move', { bookingId, error: restoreErr.message });
+    }
+    throw e;
+  }
+}
+
+/**
+ * Applies proposed assignments, then proposed moves, one by one; each is
+ * validated by createAssignment (conflicts, status).
+ */
+async function applyPlan(businessId, assignments = [], actorUserId, moves = []) {
+  assignments = Array.isArray(assignments) ? assignments : [];
+  moves = Array.isArray(moves) ? moves : [];
+  if (assignments.length + moves.length === 0) throw httpError(422, 'Nothing to apply');
+  if (assignments.length > 200 || moves.length > 200) throw httpError(422, 'Too many assignments');
   const { createAssignment } = require('./dispatch.service');
   const results = [];
   for (const a of assignments) {
@@ -125,7 +191,15 @@ async function applyPlan(businessId, assignments, actorUserId) {
       results.push({ bookingId: a.bookingId, ok: false, error: e.message });
     }
   }
+  for (const m of moves) {
+    try {
+      await moveAssignment(businessId, m, actorUserId);
+      results.push({ bookingId: m.bookingId, ok: true, moved: true });
+    } catch (e) {
+      results.push({ bookingId: m.bookingId, ok: false, moved: true, error: e.message });
+    }
+  }
   return { applied: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length, results };
 }
 
-module.exports = { planForDate, applyPlan };
+module.exports = { planForDate, applyPlan, isMovable };

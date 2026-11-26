@@ -20,7 +20,7 @@ async function live(req, res, next) {
 
 async function plan(req, res, next) {
   try {
-    return success(res, 200, await require('./dispatch.plan').planForDate(req.businessId, req.query.date));
+    return success(res, 200, await require('./dispatch.plan').planForDate(req.businessId, req.query.date, { rebalance: ['1', 'true'].includes(String(req.query.rebalance)) }));
   } catch (err) {
     next(err);
   }
@@ -28,7 +28,7 @@ async function plan(req, res, next) {
 
 async function applyPlan(req, res, next) {
   try {
-    return success(res, 200, await require('./dispatch.plan').applyPlan(req.businessId, req.body.assignments, req.user?.id));
+    return success(res, 200, await require('./dispatch.plan').applyPlan(req.businessId, req.body.assignments, req.user?.id, req.body.moves));
   } catch (err) {
     next(err);
   }
