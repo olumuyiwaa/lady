@@ -7,6 +7,7 @@
  * Optional:
  *   SMOKE_STAFF_EMAIL / SMOKE_STAFF_PASSWORD   also check staff login, leave, dispatch, calendar
  *   SMOKE_POSTCODE=1012AB                      postcode to check (default 1012AB)
+ *   SMOKE_SKIP_STRIPE=1                        skip the "card payment ready" check (CI has no Stripe account)
  *   SMOKE_CREATE_BOOKING=1                     create a real booking named "SMOKE TEST"
  *                                              (staging only, captcha must be off; cancel it afterwards)
  *
@@ -60,6 +61,7 @@ const data = (r) => (r.json && r.json.data) || null;
   });
 
   await check('online card payment is ready (Stripe connected)', async () => {
+    if (process.env.SMOKE_SKIP_STRIPE === '1') return 'skipped';
     expect(storefront?.payment?.onlineCardReady, 'storefront.payment.onlineCardReady is false: check STRIPE_SECRET_KEY');
   });
 

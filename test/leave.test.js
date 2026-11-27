@@ -5,6 +5,7 @@ jest.mock('../src/config/database', () => ({
   bookingAssignment: { findMany: jest.fn() },
   auditLog: { create: jest.fn() },
 }));
+jest.mock('../src/lib/cache', () => ({ delPrefix: jest.fn().mockResolvedValue(1) }));
 jest.mock('../src/modules/notifications/notifications.service', () => ({ pushToCleanerByUserId: jest.fn() }));
 const prisma = require('../src/config/database');
 const { leaveWindow, assertCleanerNotOnLeave, cleanersOnLeave } = require('../src/lib/leave');
@@ -91,5 +92,26 @@ describe('workflow', () => {
   test("a cleaner cannot cancel someone else's leave", async () => {
     prisma.cleanerLeave.findFirst.mockResolvedValue({ id: 'l1', status: 'PENDING', cleanerId: 'other', endsAt: new Date('2099-01-01'), cleaner: {} });
     await expect(service.cancel('b', 'l1', { cleanerId: 'c1' })).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('slot cache', () => {
+  const cache = require('../src/lib/cache');
+  const leave = { id: 'l1', cleanerId: 'c1', status: 'PENDING', startsAt: new Date('2030-01-01'), endsAt: new Date('2030-01-03'), cleaner: { user: { id: 'u' } } };
+  beforeEach(() => {
+    prisma.cleanerLeave.findFirst.mockResolvedValue(leave);
+    prisma.cleanerLeave.update.mockResolvedValue({ ...leave, status: 'APPROVED' });
+  });
+  test('approving leave clears the cached slots of the business', async () => {
+    await service.approve('biz', 'l1', 'u1');
+    expect(cache.delPrefix).toHaveBeenCalledWith('slots:biz:');
+  });
+  test('rejecting leave leaves the cache alone', async () => {
+    await service.reject('biz', 'l1', 'u1');
+    expect(cache.delPrefix).not.toHaveBeenCalled();
+  });
+  test('a cache failure does not fail the approval', async () => {
+    cache.delPrefix.mockRejectedValueOnce(new Error('redis down'));
+    await expect(service.approve('biz', 'l1', 'u1')).resolves.toBeTruthy();
   });
 });

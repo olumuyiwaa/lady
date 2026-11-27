@@ -1,0 +1,62 @@
+name: E2E smoke
+# Boots the real API on a throw-away Postgres and Redis, seeds a business and
+# runs scripts/stagingSmoke.js against it, including a real booking.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tod
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+    env:
+      NODE_ENV: test
+      PORT: 8000
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tod
+      REDIS_URL: redis://localhost:6379
+      JWT_SECRET: ci-only-secret-ci-only-secret-ci-only-secret-ci-only-secret-0000
+      NOTIFICATION_QUEUE: 'false'
+      PUBLIC_API_URL: http://localhost:8000
+      FRONTEND_URL: http://localhost:3000
+      OWNER_EMAIL: owner@example.com
+      OWNER_PASSWORD: ci-only-password-123
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run migrate
+      - run: npm run seed
+      # The seed leaves the service area to the owner; the storefront is not "complete" without one.
+      - run: >-
+          PGPASSWORD=postgres psql -h localhost -U postgres -d tod -c
+          "insert into \"ServiceArea\" (id, \"businessId\", name, \"centerLat\", \"centerLng\", \"radiusMeters\")
+           select 'ci_area', id, 'Amsterdam', 52.3676, 4.9041, 30000 from \"Business\" limit 1 on conflict do nothing"
+      - name: Start the API
+        run: |
+          node src/server.js > api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:8000/health && break; sleep 2; done
+      - name: Smoke test
+        env:
+          API_BASE_URL: http://localhost:8000/api/v1
+          SMOKE_STAFF_EMAIL: owner@example.com
+          SMOKE_STAFF_PASSWORD: ci-only-password-123
+          SMOKE_SKIP_STRIPE: '1'
+          SMOKE_CREATE_BOOKING: '1'
+        run: node scripts/stagingSmoke.js
+      - if: failure()
+        run: tail -n 100 api.log

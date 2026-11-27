@@ -22,10 +22,13 @@ systems and two content items. Tick them off in order. Run
 3. **Webhook**: Stripe Dashboard → Developers → Webhooks → add endpoint
    `https://<api host>/api/v1/webhooks/stripe` with these events:
    `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
-   `checkout.session.expired`, `charge.dispute.created`, `charge.dispute.closed`,
-   `refund.created`, `refund.updated`.
+   `checkout.session.expired`, `payment_intent.succeeded`, `payment_intent.payment_failed`
+   (the last two settle "charge me after the clean"), `charge.dispute.created`,
+   `charge.dispute.closed`, `refund.created`, `refund.updated`.
    Copy the signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRETS`.
-4. Test mode first: pay a booking with iDEAL's test bank, confirm the booking turns paid and an
+4. `STRIPE_SECRET_KEY=sk_test_... API_BASE_URL=... node scripts/stripeTestRun.js` checks the webhook events, the enabled
+   payment methods and card success / decline / 3-D Secure for off-session charges.
+5. Test mode first: pay a booking with iDEAL's test bank, confirm the booking turns paid and an
    invoice appears. Then repeat once with a real €1 payment on live and refund it.
 
 ## 3. WhatsApp (Twilio)
@@ -107,10 +110,9 @@ script for the optional staff and booking checks), then walk this by hand once:
 
 ## Known limits (not blockers)
 
-- Slot availability is cached for a short time; newly approved leave can take a few minutes to
-  disappear from the public slot list. Assigning a cleaner on leave is refused immediately.
+- Approving or cancelling leave clears the cached slot lists at once (needs the same `REDIS_URL` for all API instances).
 - Drive times are free-flowing road times (no live traffic). A leg Google cannot route is estimated.
-- A credit note on a paid invoice does not move money: refund the customer yourself (the screen warns you).
+- A credit note on a paid single-visit invoice can refund through Stripe (`refund: true` on `POST /invoices/:id/credit-note`). On a monthly invoice it does not move money: refund the customer yourself (the screen warns you).
 - The cleaner mobile app lives in [cleaner_app](https://github.com/olumuyiwaa/cleaner_app) and works
   against this API (jobs, GPS check-in, checklists, photos, earnings, leave, offline queue). It is not
   in the app stores yet; see "Cleaner app release" above.

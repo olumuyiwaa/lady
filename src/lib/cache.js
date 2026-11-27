@@ -23,4 +23,19 @@ async function set(key, value, ttlSeconds = 60) {
   return true;
 }
 
-module.exports = { get, set, getClient };
+/**
+ * Deletes every key that starts with prefix (SCAN, never KEYS, so a big Redis
+ * is not blocked). Returns how many were removed; 0 without Redis.
+ */
+async function delPrefix(prefix) {
+  const c = getClient();
+  if (!c) return 0;
+  let removed = 0;
+  const stream = c.scanStream({ match: `${prefix}*`, count: 200 });
+  for await (const keys of stream) {
+    if (keys.length) removed += await c.del(...keys);
+  }
+  return removed;
+}
+
+module.exports = { get, set, delPrefix, getClient };

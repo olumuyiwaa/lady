@@ -2,6 +2,16 @@ const prisma = require('../../config/database');
 const logger = require('../../config/logger');
 const { audit } = require('../../utils/audit');
 const { leaveWindow, httpError } = require('../../lib/leave');
+const cache = require('../../lib/cache');
+
+/**
+ * Cached slot lists (slots:<businessId>:...) were built before this leave
+ * changed; drop them so the cleaner leaves (or returns to) the public slots at
+ * once. Best effort: a Redis failure must never fail the leave request.
+ */
+async function dropSlotCache(businessId) {
+  try { await cache.delPrefix(`slots:${businessId}:`); } catch (e) { logger.warn('slot cache not cleared', { error: e.message }); }
+}
 
 const TYPES = ['VACATION', 'SICK', 'PERSONAL', 'OTHER'];
 const include = { cleaner: { select: { id: true, user: { select: { firstName: true, lastName: true } } } } };
@@ -54,6 +64,7 @@ async function create({ businessId, cleanerId, type = 'VACATION', startDate, end
     include,
   });
   await audit({ businessId, actorUserId: createdById, action: autoApprove ? 'LEAVE_RECORDED' : 'LEAVE_REQUESTED', entityType: 'CleanerLeave', entityId: leave.id }).catch(() => {});
+  if (autoApprove) await dropSlotCache(businessId);
   const conflicts = autoApprove ? await conflictingBookings(cleanerId, startsAt, endsAt) : [];
   return { leave, conflicts };
 }
@@ -101,6 +112,7 @@ async function decide(businessId, id, actorUserId, decision, note) {
   });
   await audit({ businessId, actorUserId, action: decision === 'APPROVED' ? 'LEAVE_APPROVED' : 'LEAVE_REJECTED', entityType: 'CleanerLeave', entityId: id }).catch(() => {});
   await notifyCleaner(leave, decision === 'APPROVED' ? 'Leave approved' : 'Leave not approved', decision === 'APPROVED' ? 'Your leave request was approved.' : (note || 'Your leave request was not approved.'));
+  if (decision === 'APPROVED') await dropSlotCache(businessId);
   // Approved leave does not move existing jobs; the manager gets the list to reassign.
   const conflicts = decision === 'APPROVED' ? await conflictingBookings(leave.cleanerId, leave.startsAt, leave.endsAt) : [];
   return { leave: updated, conflicts };
@@ -117,6 +129,7 @@ async function cancel(businessId, id, { actorUserId, cleanerId } = {}) {
   if (leave.endsAt.getTime() <= Date.now()) throw httpError(409, 'This leave has already ended');
   const updated = await prisma.cleanerLeave.update({ where: { id }, data: { status: 'CANCELLED' }, include });
   await audit({ businessId, actorUserId, action: 'LEAVE_CANCELLED', entityType: 'CleanerLeave', entityId: id }).catch(() => {});
+  if (leave.status === 'APPROVED') await dropSlotCache(businessId);
   return updated;
 }
 

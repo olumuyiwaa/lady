@@ -29,11 +29,12 @@ router.post('/booking/:bookingId', async (req, res, next) => {
 });
 
 // Correct an issued invoice with a credit note: the whole invoice, or chosen lines.
-// { reason: string, lineIndexes?: number[] }
+// { reason: string, lineIndexes?: number[], refund?: boolean }
 router.post(
   '/:id/credit-note',
   [
     body('reason').isString().trim().isLength({ min: 3, max: 500 }),
+    body('refund').optional().isBoolean().toBoolean(),
     body('lineIndexes').optional().isArray({ min: 1, max: 2000 }),
     body('lineIndexes.*').optional().isInt({ min: 0 }).toInt(),
   ],

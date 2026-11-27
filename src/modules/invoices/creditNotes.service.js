@@ -24,6 +24,8 @@ const prisma = require('../../config/database');
 const { audit } = require('../../utils/audit');
 const { formatNumber } = require('./invoices.service');
 const { owedCents } = require('../../lib/invoiceOwed');
+const logger = require('../../config/logger');
+const { createRefund } = require('../../lib/stripeClient');
 
 function httpError(status, message) {
   const err = new Error(message);
@@ -78,7 +80,8 @@ function buildCreditLines(lines, chosen) {
 /**
  * @param {string} businessId
  * @param {string} invoiceId  the invoice to correct
- * @param {{ reason: string, lineIndexes?: number[] }} input  omit lineIndexes to credit what is left of the whole invoice
+ * @param {{ reason: string, lineIndexes?: number[], refund?: boolean }} input  omit lineIndexes to credit what is left of the whole invoice.
+ *   refund: true also refunds the credited amount through Stripe when the invoice is a paid single-visit invoice.
  * @param {string} actorUserId
  */
 async function issueCreditNote(businessId, invoiceId, input, actorUserId, now = new Date()) {
@@ -154,7 +157,44 @@ async function issueCreditNote(businessId, invoiceId, input, actorUserId, now = 
     entityId: created.id,
     metadata: { number: created.number, credits: orig.number, grossCents: created.grossCents, lines: chosen.length, fully, reason },
   });
-  return { ...created, originalPaid: !!orig.paidAt };
+  const result = { ...created, originalPaid: !!orig.paidAt };
+  if (input && input.refund === true) Object.assign(result, await refundCredit({ orig, created, businessId, actorUserId }));
+  return result;
+}
+
+/**
+ * Pays back a credit note through Stripe. Only for a paid invoice tied to one
+ * booking that was paid by Stripe (monthly invoices bundle many payments, so
+ * those are refunded by hand). Never throws: the credit note already exists, so
+ * a failed refund is reported as refundError and staff can retry from Stripe.
+ */
+async function refundCredit({ orig, created, businessId, actorUserId }) {
+  const amountCents = Math.abs(created.grossCents);
+  const skip = (refundError) => ({ refunded: false, refundError });
+  if (!orig.paidAt) return skip('The invoice is not paid, so there is nothing to refund');
+  if (!orig.bookingId) return skip('Refunds are only automatic for single-visit invoices; refund this one in Stripe');
+  if (!(amountCents > 0)) return skip('Nothing to refund');
+  try {
+    const booking = await prisma.booking.findFirst({
+      where: { id: orig.bookingId, businessId },
+      select: { stripePaymentIntentId: true, amountPaidCents: true, business: { select: { stripeConnectedAccountId: true } } },
+    });
+    if (!booking || !booking.stripePaymentIntentId) return skip('This visit was not paid through Stripe; refund the customer yourself');
+    if (booking.amountPaidCents != null && amountCents > booking.amountPaidCents) return skip('The credit is more than was paid online; refund the customer yourself');
+    const refund = await createRefund({
+      paymentIntentId: booking.stripePaymentIntentId,
+      amountCents,
+      reason: 'requested_by_customer',
+      connectedAccountId: booking.business && booking.business.stripeConnectedAccountId,
+      idempotencyKey: `credit-note-refund:${created.id}`,
+    });
+    if (!refund) return skip('No payment to refund against');
+    await audit({ businessId, actorUserId, action: 'CREDIT_NOTE_REFUNDED', entityType: 'Invoice', entityId: created.id, metadata: { refundId: refund.id, amountCents } });
+    return { refunded: true, refundId: refund.id, refundedCents: amountCents };
+  } catch (e) {
+    logger.error('credit note refund failed', { invoiceId: created.id, error: e.message });
+    return skip('Stripe refused the refund: ' + e.message);
+  }
 }
 
 module.exports = { issueCreditNote, selectLines, buildCreditLines, owedCents };

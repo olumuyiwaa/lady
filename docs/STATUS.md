@@ -1,6 +1,6 @@
 # Project status against the 7 modules
 
-Last reviewed 2026-11-21 across `lady` (API), `lady_frontend` (web) and `cleaner_app` (Flutter).
+Last reviewed 2026-11-27 across `lady` (API), `lady_frontend` (web) and `cleaner_app` (Flutter).
 Based on code review; launch configuration is in [LAUNCH.md](LAUNCH.md).
 
 | Module | Status | Notes |
@@ -13,6 +13,12 @@ Based on code review; launch configuration is in [LAUNCH.md](LAUNCH.md).
 | 6. B2B enterprise portal | Done | Multi-location accounts, branch-manager logins, quality report (JSON/PDF), monthly invoices, credit notes, UBL, invoice email. |
 | 7. Intelligence and automation | Done in code | Email, SMS and WhatsApp (SMS fallback), AI assistant, day planner, Insights. Needs keys and accounts (see LAUNCH.md). |
 
+## Fixed 2026-11-27
+
+- Approving or cancelling leave clears cached slot lists at once.
+- A credit note on a paid single-visit invoice can refund through Stripe (`refund: true`).
+- LAUNCH.md lists the two `payment_intent` webhook events that "charge after the clean" needs.
+
 ## Open items
 
 Features
@@ -23,7 +29,6 @@ Features
 
 Launch
 - Stripe webhook and an iDEAL test payment; WhatsApp templates approved; `ANTHROPIC_API_KEY`, Google Distance Matrix key and SendGrid/SMTP set.
-- Terms and Privacy `effectiveDate` still holds the placeholder text.
-- Confirm the final logo is in place (LAUNCH.md and the frontend README disagreed at last review).
+- Legal pages now show a real "last updated" date (`lady_frontend/src/lib/legalDates.ts`); the Terms and Privacy text itself still needs a check against how the business works, and is English only.
 - Cleaner app: Firebase push config, icons and splash, store release.
-- One full staging walk-through (LAUNCH.md section 6). No end-to-end test suite exists; there are unit tests only.
+- One full staging walk-through (LAUNCH.md section 6). `scripts/stripeTestRun.js` checks webhook events, payment methods and off-session card outcomes; `.github/workflows/e2e.yml` boots the API on Postgres and runs the smoke script (first CI run not yet seen).
