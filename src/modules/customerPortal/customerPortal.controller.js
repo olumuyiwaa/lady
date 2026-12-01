@@ -173,6 +173,25 @@ const handler = (fn, status = 200) => async (req, res, next) => {
   }
 };
 
+const privacy = require('./privacy.service');
+
+// A customer's own GDPR rights. The export is sent as a file download.
+async function exportMyData(req, res, next) {
+  try {
+    const data = await privacy.exportMyData(req.businessId, req.portalCustomerId);
+    res.set({
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Disposition': `attachment; filename="my-data-${new Date().toISOString().slice(0, 10)}.json"`,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    return res.status(200).send(JSON.stringify(data, null, 2));
+  } catch (err) {
+    next(err);
+  }
+}
+const eraseMyAccount = handler((req) => privacy.eraseMyAccount(req.businessId, req.portalCustomerId));
+
 const party = (req) => ({ type: 'CUSTOMER', customerId: req.portalCustomerId, userId: req.portalUserId });
 
 const getOverview = handler((req) => service.getOverview(req.businessId, req.portalCustomerId, req.portalUserId, req.portalScope));
@@ -239,6 +258,8 @@ const listMessages = handler((req) =>
 const postMessage = handler((req) => chat.postMessage(req.businessId, req.params.id, party(req), req.body), 201);
 
 module.exports = {
+  exportMyData,
+  eraseMyAccount,
   getPaymentMethod,
   removePaymentMethod,
   setPreferences,

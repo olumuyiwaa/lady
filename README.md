@@ -63,6 +63,7 @@ Workers (run alongside the API in production):
 | `notification-worker` | `npm run notification-worker` | Drains the Bull queue — sends email & SMS jobs |
 | `recurring-daemon` | `npm run recurring-daemon` | Cron (default every 5 min) — generates upcoming recurring visits, sweeps unpaid deposits and issues referral rewards once their hold period has passed |
 | `reminder-daemon` | `npm run reminder-daemon` | Cron (default hourly) — sends booking reminder messages |
+| `retention-daemon` | `npm run retention-daemon` | Cron (daily 03:30) — anonymises customers not served for `CUSTOMER_RETENTION_YEARS` (default 7; 0 = off) |
 | `sweep-deposits` | `npm run sweep-deposits` | One-shot deposit sweeper (also run inside the recurring daemon) |
 | `precompute-slots` | `npm run precompute-slots` | Warms the Redis slot cache for the booking modal; run once daily |
 

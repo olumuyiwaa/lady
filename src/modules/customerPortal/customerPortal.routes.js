@@ -41,6 +41,16 @@ function portalRoutesFor(resolveBusiness) {
   });
 
   router.get('/overview', controller.getOverview);
+  // GDPR: download everything we hold, or erase the account. Account-level, so
+  // admins only (branch managers cannot export or erase the company's data).
+  router.get('/privacy/export', requirePortalAdmin, controller.exportMyData);
+  router.post(
+    '/privacy/erase',
+    requirePortalAdmin,
+    [body('confirm').custom((v) => v === true).withMessage('confirm must be true')],
+    validate,
+    controller.eraseMyAccount
+  );
   router.get('/referral', requirePortalAdmin, controller.getReferral);
   // The card or SEPA mandate saved for charging after a clean (with consent).
   router.get('/payment-method', requirePortalAdmin, controller.getPaymentMethod);

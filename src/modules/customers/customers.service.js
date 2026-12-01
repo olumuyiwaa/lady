@@ -151,12 +151,33 @@ const REDACTED = 'Verwijderd';
 
 async function anonymizeCustomer(businessId, customerId) {
   await prisma.$transaction(async (tx) => {
+    // The portal login identity is looked up first: what the customer wrote
+    // (booking chat, ticket replies) is tied to it.
+    const portalUser = await tx.user.findUnique({ where: { email: `portal-${customerId}@portal.invalid` }, select: { id: true } });
+    if (portalUser) {
+      await tx.message.updateMany({ where: { senderUserId: portalUser.id }, data: { body: REDACTED, attachmentKey: null } });
+      await tx.supportTicketMessage.updateMany({ where: { authorId: portalUser.id }, data: { body: REDACTED } });
+    }
+
     await tx.customerAddress.deleteMany({ where: { customerId } });
     await tx.recurringSchedule.updateMany({ where: { customerId, status: { not: 'CANCELLED' } }, data: { status: 'CANCELLED' } });
     await tx.waitlistEntry.updateMany({
       where: { businessId, customerId },
       data: { contactName: null, contactEmail: null, contactPhone: null, notes: null },
     });
+    // Free text the customer wrote: review comments and complaints.
+    await tx.review.updateMany({ where: { businessId, customerId }, data: { comment: null } });
+    await tx.supportTicket.updateMany({
+      where: { businessId, customerId },
+      data: { contactName: null, contactEmail: null, contactPhone: null, description: REDACTED },
+    });
+    // Who a gift card was sent to, and the message on it (the code and balance stay).
+    await tx.giftCard.updateMany({
+      where: { businessId, purchasedByCustomerId: customerId },
+      data: { recipientEmail: null, recipientName: null, message: null },
+    });
+    // People added to a company account (business accounts only).
+    await tx.companyMember.deleteMany({ where: { customerId } });
     // Location and access details on past bookings identify the person's home.
     await tx.booking.updateMany({
       where: { businessId, customerId },
@@ -173,6 +194,7 @@ async function anonymizeCustomer(businessId, customerId) {
         parkingInstructions: null,
         petNotes: null,
         specialInstructions: null,
+        customAnswers: null,
       },
     });
     // phone is required and unique per business, so leave a unique placeholder.
@@ -185,10 +207,22 @@ async function anonymizeCustomer(businessId, customerId) {
         phone: `deleted-${customerId}`,
         notes: null,
         referralCode: null,
+        preferredCleanerId: null,
+        language: null,
+        whatsappOptInAt: null,
+        whatsappOptOutAt: null,
+        companyName: null,
+        kvkNumber: null,
+        vatNumber: null,
+        billingEmail: null,
+        stripeCustomerId: null,
+        defaultPaymentMethodId: null,
+        offSessionConsentAt: null,
+        paymentMethodType: null,
+        paymentMethodBrand: null,
+        paymentMethodLast4: null,
       },
     });
-    // The portal login identity and any codes issued to it.
-    const portalUser = await tx.user.findUnique({ where: { email: `portal-${customerId}@portal.invalid` }, select: { id: true } });
     if (portalUser) {
       await tx.otpCode.deleteMany({ where: { userId: portalUser.id } });
       await tx.user.delete({ where: { id: portalUser.id } });
@@ -298,4 +332,6 @@ module.exports = {
   updateAddress,
   deleteAddress,
   ensureReferralCode,
+  anonymizeCustomer,
+  REDACTED,
 };

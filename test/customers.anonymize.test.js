@@ -7,6 +7,12 @@ jest.mock('../src/config/database.js', () => {
     waitlistEntry: { updateMany: jest.fn() },
     user: { findUnique: jest.fn(), delete: jest.fn() },
     otpCode: { deleteMany: jest.fn() },
+    message: { updateMany: jest.fn() },
+    supportTicketMessage: { updateMany: jest.fn() },
+    review: { updateMany: jest.fn() },
+    supportTicket: { updateMany: jest.fn() },
+    giftCard: { updateMany: jest.fn() },
+    companyMember: { deleteMany: jest.fn() },
   };
   db.$transaction = jest.fn((fn) => fn(db));
   return db;
