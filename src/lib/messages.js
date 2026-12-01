@@ -142,10 +142,21 @@ const T = {
       text: ({ name, business, number, invoice, amount, link }) => `Hi ${name},\n\nPlease find credit note ${number} from ${business} for ${amount}, against invoice ${invoice}. The credit note (PDF) and a UBL file are attached. You can also find your invoices and credit notes in your portal: ${link}\n\nKind regards,\n${business}`,
     },
   },
+  accountErased: {
+    vars: ['name', 'business'],
+    nl: {
+      subject: ({ business }) => `${business}: uw account is verwijderd`,
+      text: ({ name, business }) => `Hoi ${name},\n\nOp uw verzoek hebben wij uw account bij ${business} verwijderd. Uw naam, contactgegevens, adressen, berichten en opgeslagen betaalmethode zijn gewist. Facturen bewaren wij zonder uw gegevens tot 7 jaar, omdat de wet dat vereist.\n\nDit is de enige keer dat wij u hierover mailen. Heeft u dit niet zelf gedaan? Neem dan direct contact met ons op.\n\nMet vriendelijke groet,\n${business}`,
+    },
+    en: {
+      subject: ({ business }) => `${business}: your account has been erased`,
+      text: ({ name, business }) => `Hi ${name},\n\nAs you asked, we have erased your account at ${business}. Your name, contact details, addresses, messages and saved payment method are gone. Invoices are kept without your details for up to 7 years, because the law requires it.\n\nThis is the only time we will email you about it. If you did not do this yourself, please contact us right away.\n\nKind regards,\n${business}`,
+    },
+  },
 };
 
 /** Keys that must never go over WhatsApp (security codes stay on SMS/email). */
-const NO_WHATSAPP = new Set(['accessCode', 'chatMessage', 'invoiceIssued', 'creditNoteIssued']);
+const NO_WHATSAPP = new Set(['accessCode', 'chatMessage', 'invoiceIssued', 'creditNoteIssued', 'accountErased']);
 
 function render(key, language, vars = {}) {
   const tpl = T[key];

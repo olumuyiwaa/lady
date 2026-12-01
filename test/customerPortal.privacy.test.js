@@ -12,7 +12,9 @@ jest.mock('../src/config/database.js', () => ({
   conversation: { findMany: jest.fn() },
   message: { findMany: jest.fn() },
   user: { findUnique: jest.fn() },
+  business: { findUnique: jest.fn() },
 }));
+jest.mock('../src/lib/customerNotify', () => ({ notifyCustomer: jest.fn().mockResolvedValue({}) }));
 jest.mock('../src/config/logger', () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() }));
 jest.mock('../src/utils/audit', () => ({ audit: jest.fn() }));
 jest.mock('../src/modules/customers/customers.service', () => ({ anonymizeCustomer: jest.fn(), REDACTED: 'Verwijderd' }));
@@ -22,6 +24,7 @@ const prisma = require('../src/config/database.js');
 const customers = require('../src/modules/customers/customers.service');
 const autoCharge = require('../src/modules/bookings/autoCharge');
 const { audit } = require('../src/utils/audit');
+const { notifyCustomer } = require('../src/lib/customerNotify');
 const privacy = require('../src/modules/customerPortal/privacy.service');
 
 const person = { id: 'c1', businessId: 'b1', firstName: 'Anna', lastName: 'Jansen', email: 'a@x.nl', phone: '+31612345678', companyName: null };
@@ -34,6 +37,7 @@ beforeEach(() => {
     prisma[m].findMany.mockResolvedValue([]);
   }
   prisma.user.findUnique.mockResolvedValue({ id: 'pu1' });
+  prisma.business.findUnique.mockResolvedValue({ name: 'Tod Cleaning' });
 });
 
 describe('eraseMyAccount', () => {
@@ -73,6 +77,38 @@ describe('eraseMyAccount', () => {
   test('unknown customer is a 404', async () => {
     prisma.customer.findFirst.mockResolvedValue(null);
     await expect(privacy.eraseMyAccount('b1', 'nope')).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('erasure confirmation email', () => {
+  test('emails the address read before erasing, in their language, email only', async () => {
+    prisma.customer.findFirst.mockResolvedValue({ ...person, language: 'en' });
+    await privacy.eraseMyAccount('b1', 'c1');
+    expect(notifyCustomer).toHaveBeenCalledWith(
+      { email: 'a@x.nl', language: 'en' },
+      'accountErased',
+      { name: 'Anna', business: 'Tod Cleaning' },
+      { phone: false }
+    );
+    // Sent after the erasure, not before.
+    expect(customers.anonymizeCustomer.mock.invocationCallOrder[0]).toBeLessThan(notifyCustomer.mock.invocationCallOrder[0]);
+  });
+
+  test('a mail failure never undoes or fails the erasure', async () => {
+    notifyCustomer.mockRejectedValueOnce(new Error('smtp down'));
+    await expect(privacy.eraseMyAccount('b1', 'c1')).resolves.toEqual({ erased: true });
+  });
+
+  test('no email on file, nothing to send', async () => {
+    prisma.customer.findFirst.mockResolvedValue({ ...person, email: null });
+    await privacy.eraseMyAccount('b1', 'c1');
+    expect(notifyCustomer).not.toHaveBeenCalled();
+  });
+
+  test('not sent when the erasure is refused', async () => {
+    prisma.booking.count.mockResolvedValue(1);
+    await expect(privacy.eraseMyAccount('b1', 'c1')).rejects.toMatchObject({ status: 422 });
+    expect(notifyCustomer).not.toHaveBeenCalled();
   });
 });
 

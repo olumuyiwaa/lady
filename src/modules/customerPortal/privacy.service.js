@@ -13,6 +13,7 @@ const logger = require('../../config/logger');
 const { audit } = require('../../utils/audit');
 const customersService = require('../customers/customers.service');
 const autoCharge = require('../bookings/autoCharge');
+const { notifyCustomer } = require('../../lib/customerNotify');
 
 const EXPORT_VERSION = 1;
 
@@ -169,6 +170,26 @@ async function exportMyData(businessId, customerId) {
 }
 
 /**
+ * One email to the address we are about to forget, saying it is done. Uses the
+ * details read before anonymising (they are gone afterwards), goes by email
+ * only (the phone is being erased too) and never fails the erasure.
+ */
+async function sendErasureConfirmation(businessId, customer) {
+  if (!customer.email) return;
+  try {
+    const business = await prisma.business.findUnique({ where: { id: businessId }, select: { name: true } });
+    await notifyCustomer(
+      { email: customer.email, language: customer.language },
+      'accountErased',
+      { name: customer.firstName, business: business?.name || '' },
+      { phone: false }
+    );
+  } catch (e) {
+    logger.error('could not send erasure confirmation', { customerId: customer.id, error: e.message });
+  }
+}
+
+/**
  * Erases the signed-in customer. Refused while they still have visits coming
  * up (they cancel those first, like staff must) and for company accounts,
  * whose data is tied to invoices and members: those go through the office.
@@ -205,6 +226,7 @@ async function eraseMyAccount(businessId, customerId) {
 
   await customersService.anonymizeCustomer(businessId, customerId);
   await audit({ businessId, actorUserId: null, action: 'CUSTOMER_SELF_ERASED', entityType: 'Customer', entityId: customerId });
+  await sendErasureConfirmation(businessId, customer);
   return { erased: true };
 }
 
