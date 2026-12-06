@@ -65,6 +65,14 @@ describe('ask', () => {
     delete process.env.ANTHROPIC_API_KEY;
     await expect(svc.ask('b1', { messages: [{ role: 'user', content: 'hi' }] })).rejects.toMatchObject({ status: 503, code: 'ASSISTANT_DISABLED' });
   });
+  test('does not send sampling parameters that newer models reject (temperature)', async () => {
+    const fetchImpl = ok('Hallo');
+    await svc.ask('b1', { messages: [{ role: 'user', content: 'hi' }] }, { fetchImpl });
+    const sent = JSON.parse(fetchImpl.mock.calls[0][1].body);
+    expect(sent).not.toHaveProperty('temperature');
+    expect(sent).not.toHaveProperty('top_p');
+    expect(sent).not.toHaveProperty('top_k');
+  });
   test('API failure becomes a 502 without leaking details', async () => {
     const fetchImpl = jest.fn().mockResolvedValue({ ok: false, status: 500 });
     await expect(svc.ask('b1', { messages: [{ role: 'user', content: 'hi' }] }, { fetchImpl })).rejects.toMatchObject({ status: 502, code: 'ASSISTANT_ERROR' });

@@ -74,7 +74,7 @@ async function ask(businessId, { messages, language } = {}, { fetchImpl = fetch 
       method: 'POST',
       signal: controller.signal,
       headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: model(), max_tokens: 500, temperature: 0.2, system: systemPrompt(context, lang), messages: convo }),
+      body: JSON.stringify({ model: model(), max_tokens: 500, system: systemPrompt(context, lang), messages: convo }),
     });
   } catch (e) {
     logger.error('assistant request failed', { error: e.message });
