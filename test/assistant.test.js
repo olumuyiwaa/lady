@@ -69,6 +69,16 @@ describe('ask', () => {
     const fetchImpl = jest.fn().mockResolvedValue({ ok: false, status: 500 });
     await expect(svc.ask('b1', { messages: [{ role: 'user', content: 'hi' }] }, { fetchImpl })).rejects.toMatchObject({ status: 502, code: 'ASSISTANT_ERROR' });
   });
+  test('logs why Anthropic refused (e.g. billing) but still shows the visitor a generic error', async () => {
+    const logger = require('../src/config/logger');
+    const fetchImpl = jest.fn().mockResolvedValue({
+      ok: false, status: 400,
+      json: async () => ({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } }),
+    });
+    await expect(svc.ask('b1', { messages: [{ role: 'user', content: 'hi' }] }, { fetchImpl })).rejects.toMatchObject({ status: 502, message: expect.not.stringContaining('credit') });
+    expect(logger.error).toHaveBeenCalledWith('assistant API error', expect.objectContaining({ status: 400, reason: expect.stringContaining('credit balance is too low') }));
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain('"key"');
+  });
   test('network failure becomes a 502', async () => {
     const fetchImpl = jest.fn().mockRejectedValue(new Error('down'));
     await expect(svc.ask('b1', { messages: [{ role: 'user', content: 'hi' }] }, { fetchImpl })).rejects.toMatchObject({ status: 502, code: 'ASSISTANT_UNREACHABLE' });

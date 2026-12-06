@@ -83,7 +83,14 @@ async function ask(businessId, { messages, language } = {}, { fetchImpl = fetch 
     clearTimeout(timer);
   }
   if (!res.ok) {
-    logger.error('assistant API error', { status: res.status });
+    // Anthropic says why in the body (billing, bad model name, bad request); log it so the
+    // cause is visible without guessing. The body never contains the API key.
+    let reason = '';
+    try {
+      const body = await res.json();
+      reason = [body?.error?.type, body?.error?.message].filter(Boolean).join(': ').slice(0, 300);
+    } catch { /* body was not JSON */ }
+    logger.error('assistant API error', { status: res.status, model: model(), reason });
     throw httpError(502, 'The assistant could not answer, please try again', 'ASSISTANT_ERROR');
   }
   const data = await res.json();
