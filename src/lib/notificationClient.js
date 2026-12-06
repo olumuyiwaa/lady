@@ -2,6 +2,8 @@ const nodemailer = require('nodemailer');
 const twilio = require('twilio');
 const sendgrid = require('@sendgrid/mail');
 const logger = require('../config/logger');
+const resend = require('./providers/resend');
+const brevoSms = require('./providers/brevoSms');
 let queue;
 try {
   // optional dependency, only used when NOTIFICATION_QUEUE=true
@@ -69,6 +71,14 @@ try {
  */
 async function _sendEmailNow({ to, subject, text, html, from, replyTo, attachments }) {
   from = from || process.env.EMAIL_FROM || 'no-reply@todscleaning.nl';
+  // Providers are tried in this order; one that is configured but fails hands over to the next.
+  if (resend.enabled()) {
+    try {
+      return await resend.sendEmail({ to, from, subject, text, html, replyTo, attachments });
+    } catch (e) {
+      logger.error('Resend send failed, trying the next email provider', e);
+    }
+  }
   if (process.env.SENDGRID_API_KEY) {
     try {
       // await, so a SendGrid failure is caught here and falls through to SMTP
@@ -84,7 +94,7 @@ async function _sendEmailNow({ to, subject, text, html, from, replyTo, attachmen
   }
 
   if (!transporter) {
-    logger.info('sendEmail fallback (no SMTP or SendGrid):', { to, subject });
+    logger.info('sendEmail fallback (no Resend, SendGrid or SMTP):', { to, subject });
     return Promise.resolve();
   }
 
@@ -95,9 +105,22 @@ async function _sendEmailNow({ to, subject, text, html, from, replyTo, attachmen
   });
 }
 
+/**
+ * Which SMS provider is used: SMS_PROVIDER=twilio|brevo forces one, otherwise
+ * Brevo when it is configured, else Twilio. null = none (messages are only logged).
+ */
+function smsProvider() {
+  const forced = String(process.env.SMS_PROVIDER || '').toLowerCase();
+  if (forced === 'brevo') return brevoSms.enabled() ? 'brevo' : null;
+  if (forced === 'twilio') return twClient && TWILIO_FROM() ? 'twilio' : null;
+  if (brevoSms.enabled()) return 'brevo';
+  return twClient && TWILIO_FROM() ? 'twilio' : null;
+}
+
 async function _sendSmsNow({ to, body }) {
+  if (smsProvider() === 'brevo') return brevoSms.sendSms({ to, body });
   if (!twClient || !TWILIO_FROM()) {
-    logger.info('sendSms fallback (no Twilio):', { to, body });
+    logger.info('sendSms fallback (no SMS provider configured):', { to, body });
     return Promise.resolve();
   }
 
@@ -186,7 +209,12 @@ async function sendPush(payload) {
  * rather than trust a resolved promise.
  */
 function isEmailConfigured() {
-  return !!(process.env.SENDGRID_API_KEY || transporter);
+  return !!(resend.enabled() || process.env.SENDGRID_API_KEY || transporter);
 }
 
-module.exports = { sendEmail, sendSms, sendWhatsapp, sendPush, isEmailConfigured, _sendEmailNow, _sendSmsNow, _sendWhatsappNow, _sendPushNow };
+/** True when some SMS provider is configured. */
+function isSmsConfigured() {
+  return smsProvider() !== null;
+}
+
+module.exports = { sendEmail, sendSms, sendWhatsapp, sendPush, isEmailConfigured, isSmsConfigured, smsProvider, _sendEmailNow, _sendSmsNow, _sendWhatsappNow, _sendPushNow };
