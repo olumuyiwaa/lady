@@ -57,7 +57,7 @@ systems and two content items. Tick them off in order. Run
 
 ## 4b. Road routing and monthly invoices
 
-- [ ] `GOOGLE_DISTANCE_MATRIX_API_KEY`: a Google Cloud key with the **Distance Matrix API** enabled,
+- [ ] `GOOGLE_DISTANCE_MATRIX_API_KEY`: a Google Cloud key with the **Routes API** enabled (the legacy Distance Matrix API is not available to new Google Cloud projects),
       restricted to the server's IP. Without it the day planner, dispatch legs and travel fee use
       straight-line estimates. Check: "Plan the day" shows "Distances are real driving distances".
       Optional: `REDIS_URL` shares the 14-day distance cache between API instances.

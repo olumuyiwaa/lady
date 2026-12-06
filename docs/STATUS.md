@@ -28,7 +28,7 @@ Features
 - **Route optimisation.** A day's order is fixed by customer times, so what is optimised is who does which job: the planner builds greedily, then improves by moving and swapping jobs. "Also review jobs that already have a cleaner" lets it hand already-assigned jobs to a closer cleaner (single-cleaner jobs not started and 3 hours or more away, never a customer's preferred cleaner); both cleaners are notified.
 
 Launch
-- Stripe webhook and an iDEAL test payment; WhatsApp templates approved; `ANTHROPIC_API_KEY`, Google Distance Matrix key and SendGrid/SMTP set.
+- Stripe webhook and an iDEAL test payment; WhatsApp templates approved; `ANTHROPIC_API_KEY`, Google Routes API key and Resend/SendGrid/SMTP set.
 - Legal pages now show a real "last updated" date (`lady_frontend/src/lib/legalDates.ts`); the Terms and Privacy text itself still needs a check against how the business works, and is English only.
 - Cleaner app: Firebase push config, icons and splash, store release.
 - One full staging walk-through (LAUNCH.md section 6). `scripts/stripeTestRun.js` checks webhook events, payment methods and off-session card outcomes; `.github/workflows/e2e.yml` boots the API on Postgres and runs the smoke script (first CI run not yet seen).
