@@ -661,6 +661,15 @@ async function maybeCreateRecurringSchedule(businessId, booking, customer, frequ
  * Creates the customer record (find-or-create, scoped to this business) and
  * the booking in one go — the widget's main conversion action.
  */
+/** Fire-and-forget: a slow or failing provider must never hold up the booking response. */
+function sendBookingNotifications(businessId, booking, customer) {
+  (async () => {
+    const notifications = require('../notifications/notifications.service');
+    await notifications.notifyBookingCreated(businessId, booking);
+    await notifications.sendCustomerBookingConfirmation(businessId, booking, customer);
+  })().catch((e) => logger.error('booking notifications failed', { bookingId: booking.id, error: e.message }));
+}
+
 async function submitBooking(businessId, payload) {
   const {
     firstName, lastName, email, phone, language, whatsappOptIn,
@@ -722,7 +731,7 @@ async function submitBooking(businessId, payload) {
 
     const booking = result.booking;
     const customer = result.customer;
-    try { const notifications = require('../notifications/notifications.service'); await notifications.notifyBookingCreated(businessId, booking); await notifications.sendCustomerBookingConfirmation(businessId, booking, customer); } catch (e) {}
+    sendBookingNotifications(businessId, booking, customer);
     await maybeCreateRecurringSchedule(businessId, booking, customer, frequency);
     let deposit = null;
     try { deposit = await maybeCreateDepositSession(businessId, booking, { saveCard: saveCard === true }); } catch (e) { /* non-fatal — booking still succeeds without card collection */ }
@@ -784,14 +793,9 @@ async function submitBooking(businessId, payload) {
   });
   const customerReferralCode = customer.referralCode || (await require('../customers/customers.service').ensureReferralCode(customer.id));
 
-  // Notify business dashboard (Socket.io) + confirmation email/SMS to customer
-  try {
-    const notifications = require('../notifications/notifications.service');
-    await notifications.notifyBookingCreated(businessId, booking);
-    await notifications.sendCustomerBookingConfirmation(businessId, booking, customer);
-  } catch (e) {
-    // non-fatal
-  }
+  // Notify business dashboard (Socket.io) + confirmation email/SMS to customer.
+  // Not awaited: the customer's request must not wait on a mail/SMS provider.
+  sendBookingNotifications(businessId, booking, customer);
 
   await maybeCreateRecurringSchedule(businessId, booking, customer, frequency);
 

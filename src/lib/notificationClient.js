@@ -5,12 +5,40 @@ const logger = require('../config/logger');
 const resend = require('./providers/resend');
 const brevoSms = require('./providers/brevoSms');
 let queue;
-try {
-  // optional dependency, only used when NOTIFICATION_QUEUE=true
-  const q = require('./queue');
-  queue = q.notificationQueue;
-} catch (e) {
-  // ignore
+// Only connect to Redis when the queue is switched on. Loading it
+// unconditionally opened a connection to 127.0.0.1:6379 on every host.
+if (process.env.NOTIFICATION_QUEUE === 'true') {
+  try {
+    const q = require('./queue');
+    queue = q.notificationQueue;
+  } catch (e) {
+    logger.error('notification queue unavailable, sending directly', { error: e.message });
+  }
+}
+
+const QUEUE_ADD_TIMEOUT_MS = 3000;
+
+/**
+ * Hands a job to the queue, but never waits on an unreachable Redis: after a
+ * short timeout (or any error) the message is sent directly instead, so a
+ * request is not held open and the customer still gets it.
+ */
+async function enqueueOrSend(name, payload, opts, sendNow) {
+  if (process.env.NOTIFICATION_QUEUE === 'true' && queue) {
+    let timer;
+    try {
+      await Promise.race([
+        queue.add(name, payload, opts),
+        new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('queue timeout')), QUEUE_ADD_TIMEOUT_MS); }),
+      ]);
+      return { queued: true };
+    } catch (e) {
+      logger.error(`could not queue ${name}, sending directly`, { error: e.message });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return sendNow(payload);
 }
 
 let transporter;
@@ -172,35 +200,19 @@ async function _sendPushNow({ tokens, title, body, data }) {
 }
 
 async function sendEmail(payload) {
-  if (process.env.NOTIFICATION_QUEUE === 'true' && queue) {
-    await queue.add('email', payload, { attempts: 5 });
-    return { queued: true };
-  }
-  return _sendEmailNow(payload);
+  return enqueueOrSend('email', payload, { attempts: 5 }, _sendEmailNow);
 }
 
 async function sendSms(payload) {
-  if (process.env.NOTIFICATION_QUEUE === 'true' && queue) {
-    await queue.add('sms', payload, { attempts: 5 });
-    return { queued: true };
-  }
-  return _sendSmsNow(payload);
+  return enqueueOrSend('sms', payload, { attempts: 5 }, _sendSmsNow);
 }
 
 async function sendWhatsapp(payload) {
-  if (process.env.NOTIFICATION_QUEUE === 'true' && queue) {
-    await queue.add('whatsapp', payload, { attempts: 5 });
-    return { queued: true };
-  }
-  return _sendWhatsappNow(payload);
+  return enqueueOrSend('whatsapp', payload, { attempts: 5 }, _sendWhatsappNow);
 }
 
 async function sendPush(payload) {
-  if (process.env.NOTIFICATION_QUEUE === 'true' && queue) {
-    await queue.add('push', payload, { attempts: 3 });
-    return { queued: true };
-  }
-  return _sendPushNow(payload);
+  return enqueueOrSend('push', payload, { attempts: 3 }, _sendPushNow);
 }
 
 /**
