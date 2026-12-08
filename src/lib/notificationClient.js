@@ -3,7 +3,6 @@ const twilio = require('twilio');
 const sendgrid = require('@sendgrid/mail');
 const logger = require('../config/logger');
 const resend = require('./providers/resend');
-const brevoSms = require('./providers/brevoSms');
 let queue;
 // Only connect to Redis when the queue is switched on. Loading it
 // unconditionally opened a connection to 127.0.0.1:6379 on every host.
@@ -133,20 +132,12 @@ async function _sendEmailNow({ to, subject, text, html, from, replyTo, attachmen
   });
 }
 
-/**
- * Which SMS provider is used: SMS_PROVIDER=twilio|brevo forces one, otherwise
- * Brevo when it is configured, else Twilio. null = none (messages are only logged).
- */
+/** Twilio is the only SMS provider. null = not configured (messages are only logged). */
 function smsProvider() {
-  const forced = String(process.env.SMS_PROVIDER || '').toLowerCase();
-  if (forced === 'brevo') return brevoSms.enabled() ? 'brevo' : null;
-  if (forced === 'twilio') return twClient && TWILIO_FROM() ? 'twilio' : null;
-  if (brevoSms.enabled()) return 'brevo';
   return twClient && TWILIO_FROM() ? 'twilio' : null;
 }
 
 async function _sendSmsNow({ to, body }) {
-  if (smsProvider() === 'brevo') return brevoSms.sendSms({ to, body });
   if (!twClient || !TWILIO_FROM()) {
     logger.info('sendSms fallback (no SMS provider configured):', { to, body });
     return Promise.resolve();

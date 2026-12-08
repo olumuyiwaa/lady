@@ -11,7 +11,7 @@ systems and two content items. Tick them off in order. Run
       customer language, WhatsApp consent and waitlist language).
 - [ ] `OWNER_EMAIL=... OWNER_PASSWORD=... npm run seed` on a fresh database.
 - [ ] Email: `RESEND_API_KEY` (verify your sending domain in Resend first) and `EMAIL_FROM` on that domain. SendGrid or SMTP still work as fallbacks.
-- [ ] SMS: `BREVO_API_KEY` + `BREVO_SMS_SENDER` (buy SMS credits), or Twilio. WhatsApp needs Twilio; without it everything goes by SMS.
+- [ ] SMS: Twilio (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`). It also covers WhatsApp; without a WhatsApp sender everything goes by SMS.
 - [ ] `PUBLIC_API_URL` is the public https URL of this API, no trailing slash.
 - [ ] `DEFAULT_CUSTOMER_LANGUAGE=nl`.
 - [ ] Start `npm run retention-daemon` (customers not served for `CUSTOMER_RETENTION_YEARS`, default 7, are anonymised; 0 turns it off). Customers can download or erase their own data in the portal (Privacy); company accounts are erased through the office.

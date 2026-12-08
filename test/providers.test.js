@@ -8,7 +8,7 @@ const ok = (data, status = 200) => ({ ok: status < 400, status, statusText: 'x',
 function load(env) {
   jest.resetModules();
   process.env = { ...OLD, NOTIFICATION_QUEUE: 'false' };
-  for (const k of ['RESEND_API_KEY', 'SENDGRID_API_KEY', 'SMTP_HOST', 'SMTP_USER', 'TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM', 'TWILIO_FROM_NUMBER', 'BREVO_API_KEY', 'BREVO_SMS_SENDER', 'SMS_PROVIDER']) delete process.env[k];
+  for (const k of ['RESEND_API_KEY', 'SENDGRID_API_KEY', 'SMTP_HOST', 'SMTP_USER', 'TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM', 'TWILIO_FROM_NUMBER']) delete process.env[k];
   Object.assign(process.env, env);
   return require('../src/lib/notificationClient');
 }
@@ -52,36 +52,6 @@ describe('Resend email', () => {
   });
 });
 
-describe('Brevo SMS', () => {
-  const env = { BREVO_API_KEY: 'xkeysib-1', BREVO_SMS_SENDER: 'Tod Cleaning Services' };
-
-  test('posts to Brevo with a cleaned sender and a digits-only recipient', async () => {
-    const client = load(env);
-    expect(client.smsProvider()).toBe('brevo');
-    global.fetch.mockResolvedValue(ok({ messageId: 1 }, 201));
-    await client._sendSmsNow({ to: '+31 6 1234 5678', body: 'Code 123456' });
-    const [url, init] = global.fetch.mock.calls[0];
-    expect(url).toBe('https://api.brevo.com/v3/transactionalSMS/send');
-    expect(init.headers['api-key']).toBe('xkeysib-1');
-    expect(JSON.parse(init.body)).toEqual({
-      sender: 'TodCleaning', recipient: '31612345678', content: 'Code 123456', type: 'transactional', unicodeEnabled: true,
-    });
-  });
-
-  test('an error from Brevo is thrown so the queue retries it', async () => {
-    const client = load(env);
-    global.fetch.mockResolvedValue(ok({ message: 'Not enough credits' }, 400));
-    await expect(client._sendSmsNow({ to: '+31612345678', body: 'x' })).rejects.toThrow(/Brevo SMS responded 400: Not enough credits/);
-  });
-
-  test('sender and recipient formatting', () => {
-    const { formatSender, formatRecipient } = require('../src/lib/providers/brevoSms');
-    expect(formatSender('Tod Cleaning Services')).toBe('TodCleaning');
-    expect(formatSender('+31201234567')).toBe('31201234567');
-    expect(formatRecipient('+31 (0)6-1234 5678')).toBe('310612345678');
-  });
-});
-
 describe('SMS provider choice', () => {
   const twilioEnv = { TWILIO_ACCOUNT_SID: 'AC1', TWILIO_AUTH_TOKEN: 't', TWILIO_FROM: '+31000000000' };
   test('none configured', () => {
@@ -93,16 +63,8 @@ describe('SMS provider choice', () => {
     jest.doMock('twilio', () => jest.fn(() => ({ messages: { create: jest.fn() } })));
     expect(load(twilioEnv).smsProvider()).toBe('twilio');
   });
-  test('Brevo is preferred when both are set, unless SMS_PROVIDER says otherwise', () => {
+  test('Twilio needs both credentials and a sender', () => {
     jest.doMock('twilio', () => jest.fn(() => ({ messages: { create: jest.fn() } })));
-    const both = { ...twilioEnv, BREVO_API_KEY: 'k', BREVO_SMS_SENDER: 'Tod' };
-    expect(load(both).smsProvider()).toBe('brevo');
-    expect(load({ ...both, SMS_PROVIDER: 'twilio' }).smsProvider()).toBe('twilio');
-  });
-  test('forcing a provider that is not configured means none', () => {
-    expect(load({ SMS_PROVIDER: 'brevo', BREVO_API_KEY: 'k' }).smsProvider()).toBeNull();
-  });
-  test('Brevo needs both key and sender', () => {
-    expect(load({ BREVO_API_KEY: 'k' }).smsProvider()).toBeNull();
+    expect(load({ TWILIO_ACCOUNT_SID: 'AC1', TWILIO_AUTH_TOKEN: 't' }).smsProvider()).toBeNull();
   });
 });
