@@ -14,7 +14,13 @@ systems and two content items. Tick them off in order. Run
 - [ ] SMS: Twilio (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`). It also covers WhatsApp; without a WhatsApp sender everything goes by SMS.
 - [ ] `PUBLIC_API_URL` is the public https URL of this API, no trailing slash.
 - [ ] `DEFAULT_CUSTOMER_LANGUAGE=nl`.
-- [ ] Start `npm run workers` (one process: recurring visits and deposits, reminders, retention). Retention: customers not served for `CUSTOMER_RETENTION_YEARS`, default 7, are anonymised; 0 turns it off). Customers can download or erase their own data in the portal (Privacy); company accounts are erased through the office.
+- [ ] Scheduled jobs. Pick ONE:
+      - **Cheapest:** set `RUN_WORKERS_IN_API=true` on the API and run a single API instance. The jobs run inside the API process, with no extra component.
+      - **Separate worker:** add a Worker component (same repo and environment) with the command `npm run workers`. Use this once you run more than one API instance.
+      Either way the same jobs run: recurring visits, unpaid deposits and referral rewards (every 5 min), reminders (hourly), retention (daily 03:30), the slot warm-up (daily 02:00, only with `REDIS_URL`) and the notification worker (only with `NOTIFICATION_QUEUE=true`). Never do both at once, or every job runs twice.
+      Retention: customers not served for `CUSTOMER_RETENTION_YEARS`, default 7, are anonymised; 0 turns it off. Customers can download or erase their own data in the portal (Privacy); company accounts are erased through the office.
+- [ ] Redis (optional): `REDIS_URL` (DigitalOcean gives a `rediss://` URL, paste it exactly). Without it everything still works. With `NOTIFICATION_QUEUE=true` the queue needs the worker above running, otherwise queued emails and SMS are never sent.
+- [ ] Twilio: a trial account only texts verified numbers. Upgrade it and enable the Netherlands in Geo Permissions before launch.
 
 ## 2. Stripe (payments and iDEAL)
 
