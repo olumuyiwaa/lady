@@ -71,6 +71,16 @@ initSocket(server);
 
 server.listen(PORT, () => {
   logger.info(`Tod Cleaning Services API listening on port ${PORT}`);
+  // Optional: run the scheduled jobs inside this process, so no separate (paid)
+  // worker component is needed. Only with ONE API instance: with several, every
+  // instance would run every job.
+  if (process.env.RUN_WORKERS_IN_API === 'true') {
+    try {
+      require('./workers/all');
+    } catch (e) {
+      logger.error('could not start the scheduled jobs', { error: e.message });
+    }
+  }
 });
 
 process.on('unhandledRejection', (err) => {

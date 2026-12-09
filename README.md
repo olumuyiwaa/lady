@@ -56,7 +56,7 @@ node scripts/seedDemo.js   # optional demo data (safe to re-run): customers, boo
 npm run dev
 ```
 
-Workers (run alongside the API in production):
+Workers (run alongside the API in production, or set `RUN_WORKERS_IN_API=true` to run them all inside a single API instance):
 
 | Script | Command | What it does |
 |--------|---------|--------------|
