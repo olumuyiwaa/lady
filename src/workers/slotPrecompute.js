@@ -43,13 +43,19 @@ async function computeForDate(date) {
   }
 }
 
-async function main() {
+async function warmTomorrow() {
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   await computeForDate(tomorrow);
+}
+
+async function main() {
+  await warmTomorrow();
   process.exit(0);
 }
 
 if (require.main === module) {
   main();
 }
+
+module.exports = { computeForDate, warmTomorrow };

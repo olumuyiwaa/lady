@@ -60,7 +60,7 @@ Workers (run alongside the API in production):
 
 | Script | Command | What it does |
 |--------|---------|--------------|
-| `workers` | `npm run workers` | Runs the recurring, reminder and retention daemons in one process (use this instead of three separate workers) |
+| `workers` | `npm run workers` | Runs everything below in one process: recurring, reminder and retention daemons, plus the daily slot warm-up (when `REDIS_URL` is set) and the notification worker (when `NOTIFICATION_QUEUE=true`). Use this instead of separate workers |
 | `notification-worker` | `npm run notification-worker` | Drains the Bull queue — sends email & SMS jobs |
 | `recurring-daemon` | `npm run recurring-daemon` | Cron (default every 5 min) — generates upcoming recurring visits, sweeps unpaid deposits and issues referral rewards once their hold period has passed |
 | `reminder-daemon` | `npm run reminder-daemon` | Cron (default hourly) — sends booking reminder messages |
