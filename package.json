@@ -12,6 +12,7 @@
     "recurring-daemon": "node src/workers/recurringDaemon.js",
     "sweep-deposits": "node src/workers/depositSweeper.js",
     "retention-daemon": "node src/workers/retentionSweeper.js",
+    "workers": "node src/workers/all.js",
     "test:unit": "jest --runInBand",
     "test:queue": "node scripts/queueTest.js",
     "test": "npm run test:unit && npm run test:queue",

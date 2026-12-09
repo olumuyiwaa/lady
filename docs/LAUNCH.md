@@ -14,7 +14,7 @@ systems and two content items. Tick them off in order. Run
 - [ ] SMS: Twilio (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`). It also covers WhatsApp; without a WhatsApp sender everything goes by SMS.
 - [ ] `PUBLIC_API_URL` is the public https URL of this API, no trailing slash.
 - [ ] `DEFAULT_CUSTOMER_LANGUAGE=nl`.
-- [ ] Start `npm run retention-daemon` (customers not served for `CUSTOMER_RETENTION_YEARS`, default 7, are anonymised; 0 turns it off). Customers can download or erase their own data in the portal (Privacy); company accounts are erased through the office.
+- [ ] Start `npm run workers` (one process: recurring visits and deposits, reminders, retention). Retention: customers not served for `CUSTOMER_RETENTION_YEARS`, default 7, are anonymised; 0 turns it off). Customers can download or erase their own data in the portal (Privacy); company accounts are erased through the office.
 
 ## 2. Stripe (payments and iDEAL)
 
