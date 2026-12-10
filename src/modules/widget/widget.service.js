@@ -734,7 +734,7 @@ async function submitBooking(businessId, payload) {
     sendBookingNotifications(businessId, booking, customer);
     await maybeCreateRecurringSchedule(businessId, booking, customer, frequency);
     let deposit = null;
-    try { deposit = await maybeCreateDepositSession(businessId, booking, { saveCard: saveCard === true }); } catch (e) { /* non-fatal — booking still succeeds without card collection */ }
+    try { deposit = await maybeCreateDepositSession(businessId, booking, { saveCard: saveCard === true }); } catch (e) { logger.error('could not create the deposit checkout session', { bookingId: booking.id, error: e.message, type: e.type, code: e.code }); /* non-fatal — booking still succeeds without card collection */ }
     let giftCard = null;
     try { giftCard = await applyGiftCardToBooking(businessId, booking, giftCardCode); } catch (e) { /* non-fatal — booking still succeeds without the gift card applied */ }
     return { ...booking, deposit, giftCard };
@@ -809,7 +809,7 @@ async function submitBooking(businessId, payload) {
   }
 
   let deposit = null;
-  try { deposit = await maybeCreateDepositSession(businessId, booking, { saveCard: saveCard === true }); } catch (e) { /* non-fatal */ }
+  try { deposit = await maybeCreateDepositSession(businessId, booking, { saveCard: saveCard === true }); } catch (e) { logger.error('could not create the deposit checkout session', { bookingId: booking.id, error: e.message, type: e.type, code: e.code }); /* non-fatal */ }
   let giftCard = null;
   try { giftCard = await applyGiftCardToBooking(businessId, booking, giftCardCode); } catch (e) { /* non-fatal — booking still succeeds without the gift card applied */ }
   return { ...booking, deposit, giftCard, referralCode: customerReferralCode, referralDiscountCents };
