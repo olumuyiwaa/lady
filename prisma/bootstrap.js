@@ -84,9 +84,9 @@ async function main() {
   if ((await prisma.service.count({ where: { businessId: business.id } })) === 0) {
     await prisma.service.createMany({
       data: [
-        { businessId: business.id, name: 'Huishoudelijke schoonmaak', description: 'Regelmatige schoonmaak van woonruimtes, keuken en badkamer.', pricingModel: 'HOURLY', basePriceCents: 3500, estimatedMinutes: 120, isActive: true },
-        { businessId: business.id, name: 'Diepte-schoonmaak', description: 'Grondige schoonmaak, inclusief apparaten en plinten.', pricingModel: 'FLAT', basePriceCents: 18900, estimatedMinutes: 240, isActive: true },
-        { businessId: business.id, name: 'Verhuisschoonmaak', description: 'Oplevering-schoon voor verhuur of verkoop.', pricingModel: 'FLAT', basePriceCents: 24900, estimatedMinutes: 300, isActive: true },
+        { businessId: business.id, name: 'Household / Domestic cleaning.(Huishoudelijke schoonmaak)', description: 'Regular cleaning of living areas, kitchen, and bathroom. (Regelmatige schoonmaak van woonruimtes, keuken en badkamer.)', pricingModel: 'HOURLY', basePriceCents: 3500, estimatedMinutes: 120, isActive: true },
+        { businessId: business.id, name: 'Deep cleaning.(Diepte-schoonmaak)', description: 'Thorough cleaning, including appliances and skirting boards. (Grondige schoonmaak, inclusief apparaten en plinten.)', pricingModel: 'FLAT', basePriceCents: 18900, estimatedMinutes: 240, isActive: true },
+        { businessId: business.id, name: 'Move-in/move-out cleaning. (Verhuisschoonmaak)', description: 'Final cleaning before renting out or selling a property. (Oplevering-schoon voor verhuur of verkoop)', pricingModel: 'FLAT', basePriceCents: 24900, estimatedMinutes: 300, isActive: true },
       ],
     });
     console.log('✓ Starter services created (edit them in the dashboard)');
