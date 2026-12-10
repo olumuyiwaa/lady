@@ -9,7 +9,10 @@ const logger = require('../config/logger');
  * marker into "no stripeAccount header" so Stripe uses our own account.
  */
 const DIRECT_ACCOUNT = 'direct';
-const acct = (id) => (id && id !== DIRECT_ACCOUNT ? { stripeAccount: id } : {});
+// Never an empty object: stripe-node does not recognise `{}` as request options
+// and throws "Unknown arguments ([object Object])". `stripeAccount: undefined`
+// is recognised as options and sends no Stripe-Account header.
+const acct = (id) => ({ stripeAccount: id && id !== DIRECT_ACCOUNT ? id : undefined });
 
 function defaultCurrency() {
   return (process.env.DEFAULT_CURRENCY || 'eur').toLowerCase();
@@ -526,7 +529,7 @@ async function createRefund({ paymentIntentId, amountCents, reason, connectedAcc
     reason: reason || 'requested_by_customer',
   };
   const opts = {
-    ...(connectedAccountId ? acct(connectedAccountId) : {}),
+    ...acct(connectedAccountId),
     ...(idempotencyKey ? { idempotencyKey } : {}),
   };
   if (!connectedAccountId) params.reverse_transfer = true;
@@ -536,6 +539,7 @@ async function createRefund({ paymentIntentId, amountCents, reason, connectedAcc
 
 module.exports = {
   DIRECT_ACCOUNT,
+  _acct: acct,
   retrieveEvent,
   createConnectAccountAndLink,
   getConnectAccountStatus,
