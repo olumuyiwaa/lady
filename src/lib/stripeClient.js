@@ -131,14 +131,18 @@ function connectAccountCountry() {
 }
 
 /**
- * Express accounts need fees_collector "application". Platforms without
- * Stripe's "platform collects losses" approval (the default) must let Stripe
- * collect losses ("managed risk"); set STRIPE_LOSSES_COLLECTOR=application only
- * if Stripe has enabled that for the platform.
+ * Express accounts need fees_collector "application". Who collects losses
+ * depends on how money moves (Stripe: "Losses collector can only be
+ * application for the set of configurations this account has"):
+ *  - recipient accounts (cleaners, paid by transfer) -> the platform: "application".
+ *    The platform profile in the Stripe Dashboard (Connect -> Platform profile)
+ *    must accept loss liability, or account creation is refused.
+ *  - merchant accounts (businesses, direct charges) -> "stripe" (managed risk),
+ *    or "application" with STRIPE_LOSSES_COLLECTOR=application.
  */
-function expressResponsibilities() {
-  const losses = process.env.STRIPE_LOSSES_COLLECTOR === 'application' ? 'application' : 'stripe';
-  return { fees_collector: 'application', losses_collector: losses };
+function expressResponsibilities(configuration) {
+  const platformLosses = configuration === 'recipient' || process.env.STRIPE_LOSSES_COLLECTOR === 'application';
+  return { fees_collector: 'application', losses_collector: platformLosses ? 'application' : 'stripe' };
 }
 
 /**
@@ -159,7 +163,7 @@ async function createV2ExpressAccount({ configuration, identity, contactEmail, d
       identity: { country: connectAccountCountry(), ...identity },
       configuration: capabilities,
       dashboard: 'express',
-      defaults: { responsibilities: expressResponsibilities() },
+      defaults: { responsibilities: expressResponsibilities(configuration) },
       ...(metadata ? { metadata } : {}),
     },
     idempotencyKey

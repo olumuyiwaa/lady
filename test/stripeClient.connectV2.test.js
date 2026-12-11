@@ -40,7 +40,7 @@ describe('connected accounts are created with Accounts v2', () => {
       identity: { country: 'NL', entity_type: 'individual', individual: { given_name: 'Amira', surname: 'Bakker', email: 'a@b.nl' } },
       configuration: { recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } } },
       dashboard: 'express',
-      defaults: { responsibilities: { fees_collector: 'application', losses_collector: 'stripe' } },
+      defaults: { responsibilities: { fees_collector: 'application', losses_collector: 'application' } },
       metadata: { userId: 'u1' },
     });
     expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { stripeConnectedAccountId: 'acct_new' } });
