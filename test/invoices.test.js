@@ -159,3 +159,28 @@ describe('printable HTML', () => {
     }
   });
 });
+
+describe('invoice look', () => {
+  const base = {
+    number: '2026-00042', currency: 'eur', vatRateBps: 2100, netCents: 10000, vatCents: 2100, grossCents: 12100,
+    issuedAt: new Date('2026-06-15T10:00:00Z'), paidAt: null, dueAt: null,
+    supplier: { name: 'Schoon BV', iban: 'NL91ABNA0417164300' },
+    customerSnapshot: { name: 'Anna' },
+    lines: [{ description: 'Schoonmaak', quantity: 1, netCents: 10000, vatRateBps: 2100, grossCents: 12100 }],
+  };
+  test('status badge: open, overdue, paid', () => {
+    expect(svc.renderInvoiceHtml(base)).toContain('badge open">Openstaand');
+    expect(svc.renderInvoiceHtml({ ...base, dueAt: new Date('2020-01-01') })).toContain('badge late">Verlopen');
+    expect(svc.renderInvoiceHtml({ ...base, paidAt: new Date('2026-06-20') })).toContain('badge paid">Betaald');
+  });
+  test('uses the business colour, and ignores one that is not a plain hex colour', () => {
+    expect(svc.renderInvoiceHtml(base, 'Europe/Amsterdam', '#123abc')).toContain('--brand:#123abc');
+    const bad = svc.renderInvoiceHtml(base, 'Europe/Amsterdam', 'red;}body{display:none');
+    expect(bad).toContain('--brand:#1f3f7a');
+    expect(bad).not.toContain('display:none');
+  });
+  test('payment box appears only for an open invoice with a due date and IBAN', () => {
+    expect(svc.renderInvoiceHtml({ ...base, dueAt: new Date('2030-01-01') })).toContain('Betaalgegevens');
+    expect(svc.renderInvoiceHtml(base)).not.toContain('Betaalgegevens');
+  });
+});

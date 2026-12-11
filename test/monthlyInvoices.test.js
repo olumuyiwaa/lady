@@ -118,7 +118,7 @@ describe('issueMonthly', () => {
     const html = invoices.renderInvoiceHtml({ ...inv, id: 'inv1' });
     expect(html).toContain('BTW 21%');
     expect(html).toContain('BTW 9%');
-    expect(html).toContain('Periode: 2026-10');
+    expect(html).toContain('Periode</span>2026-10');
     expect(html).toContain('NL91ABNA0417164300');
   });
 });

@@ -51,14 +51,14 @@ async function getInvoiceHtml(req, res, next) {
     const invoices = require('../invoices/invoices.service');
     const prisma = require('../../config/database');
     const inv = await invoices.getInvoiceForBooking(req.businessId, req.params.id, req.portalCustomerId);
-    const biz = await prisma.business.findUnique({ where: { id: req.businessId }, select: { timezone: true } });
+    const biz = await prisma.business.findUnique({ where: { id: req.businessId }, select: { timezone: true, branding: { select: { primaryColor: true } } } });
     res.set({
       'Content-Type': 'text/html; charset=utf-8',
       'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'private, no-store',
     });
-    return res.send(invoices.renderInvoiceHtml(inv, biz && biz.timezone));
+    return res.send(invoices.renderInvoiceHtml(inv, biz && biz.timezone, biz && biz.branding && biz.branding.primaryColor));
   } catch (err) {
     next(err);
   }
@@ -79,14 +79,14 @@ async function getB2bInvoiceHtml(req, res, next) {
     const monthly = require('../invoices/monthlyInvoices.service');
     const prisma = require('../../config/database');
     const inv = await monthly.getForCustomer(req.businessId, req.portalCustomerId, req.params.invoiceId);
-    const biz = await prisma.business.findUnique({ where: { id: req.businessId }, select: { timezone: true } });
+    const biz = await prisma.business.findUnique({ where: { id: req.businessId }, select: { timezone: true, branding: { select: { primaryColor: true } } } });
     res.set({
       'Content-Type': 'text/html; charset=utf-8',
       'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'private, no-store',
     });
-    return res.send(invoices.renderInvoiceHtml(inv, biz && biz.timezone));
+    return res.send(invoices.renderInvoiceHtml(inv, biz && biz.timezone, biz && biz.branding && biz.branding.primaryColor));
   } catch (err) {
     next(err);
   }

@@ -50,12 +50,12 @@ async function sendInvoiceEmail(businessId, customerId, invoiceId, actorUserId, 
   if (!to) throw httpError(422, 'This company has no billing email. Add one first.');
   if (!isEmailConfigured()) throw httpError(422, 'Email is not set up on this server');
 
-  const biz = await prisma.business.findUnique({ where: { id: businessId }, select: { name: true, timezone: true } });
+  const biz = await prisma.business.findUnique({ where: { id: businessId }, select: { name: true, timezone: true, branding: { select: { primaryColor: true } } } });
   const timeZone = (biz && biz.timezone) || 'Europe/Amsterdam';
   const lang = languageFor(customer);
   const credit = inv.kind === 'CREDIT_NOTE';
 
-  const pdf = await renderInvoicePdf(inv, timeZone);
+  const pdf = await renderInvoicePdf(inv, timeZone, biz && biz.branding && biz.branding.primaryColor);
   const xml = generateUBLInvoiceXML(inv);
   const base = `${credit ? 'creditnota' : 'factuur'}-${String(inv.number).replace(/[^A-Za-z0-9_-]/g, '_')}`;
   const attachments = [

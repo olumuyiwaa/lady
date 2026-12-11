@@ -57,7 +57,7 @@ router.get('/:id', async (req, res, next) => {
 router.get('/:id/html', async (req, res, next) => {
   try {
     const inv = await service.getInvoice(req.businessId, req.params.id);
-    const biz = await prisma.business.findUnique({ where: { id: req.businessId }, select: { timezone: true } });
+    const biz = await prisma.business.findUnique({ where: { id: req.businessId }, select: { timezone: true, branding: { select: { primaryColor: true } } } });
     res.set({
       'Content-Type': 'text/html; charset=utf-8',
       // Inert document: inline styles only, no scripts, no framing.
@@ -65,7 +65,7 @@ router.get('/:id/html', async (req, res, next) => {
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'private, no-store',
     });
-    return res.send(service.renderInvoiceHtml(inv, biz && biz.timezone));
+    return res.send(service.renderInvoiceHtml(inv, biz && biz.timezone, biz && biz.branding && biz.branding.primaryColor));
   } catch (err) { next(err); }
 });
 
