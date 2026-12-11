@@ -131,10 +131,15 @@ function connectAccountCountry() {
 }
 
 /**
- * Express accounts require both fees_collector and losses_collector to be
- * "application" (account_controller_express_dash_without_application_losses_or_fees).
+ * Express accounts need fees_collector "application". Platforms without
+ * Stripe's "platform collects losses" approval (the default) must let Stripe
+ * collect losses ("managed risk"); set STRIPE_LOSSES_COLLECTOR=application only
+ * if Stripe has enabled that for the platform.
  */
-const EXPRESS_RESPONSIBILITIES = { fees_collector: 'application', losses_collector: 'application' };
+function expressResponsibilities() {
+  const losses = process.env.STRIPE_LOSSES_COLLECTOR === 'application' ? 'application' : 'stripe';
+  return { fees_collector: 'application', losses_collector: losses };
+}
 
 /**
  * Creates a v2 Express connected account.
@@ -154,7 +159,7 @@ async function createV2ExpressAccount({ configuration, identity, contactEmail, d
       identity: { country: connectAccountCountry(), ...identity },
       configuration: capabilities,
       dashboard: 'express',
-      defaults: { responsibilities: EXPRESS_RESPONSIBILITIES },
+      defaults: { responsibilities: expressResponsibilities() },
       ...(metadata ? { metadata } : {}),
     },
     idempotencyKey
