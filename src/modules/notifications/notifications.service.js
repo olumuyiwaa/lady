@@ -2,6 +2,7 @@ const prisma = require('../../config/database');
 const { getIo } = require('../../config/socket');
 const logger = require('../../config/logger');
 const notificationClient = require('../../lib/notificationClient');
+const authEmail = require('../../lib/authEmail');
 const { notifyCustomer } = require('../../lib/customerNotify');
 const { languageFor } = require('../../lib/i18n');
 const { hashToken, randomToken } = require('../../utils/tokens');
@@ -56,7 +57,7 @@ async function sendInvite(businessId, userId, { email, phone }) {
   // Send invite via email/SMS if available
   try {
     if (email) {
-      await notificationClient.sendEmail({ to: email, subject: title, text: body });
+      await authEmail.sendInviteEmail({ to: email, url: inviteUrl, businessId, days: INVITE_TOKEN_TTL_MS / 86400000 });
     }
     if (phone) {
       await notificationClient.sendSms({ to: phone, body });

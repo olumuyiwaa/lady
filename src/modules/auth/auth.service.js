@@ -7,6 +7,7 @@ const { audit } = require('../../utils/audit');
 const REFRESH_TTL_DAYS = 30;
 
 const notificationClient = require('../../lib/notificationClient');
+const authEmail = require('../../lib/authEmail');
 const speakeasy = require('speakeasy');
 const { hashToken, randomToken } = require('../../utils/tokens');
 const otp = require('../../lib/otp');
@@ -312,11 +313,7 @@ async function requestPasswordReset(email) {
   // route in the Next.js app; see lady_frontend's
   // (full-width-pages)/(auth)/reset-password/page.tsx).
   const resetUrl = `${process.env.APP_URL || 'https://app.todscleaning.nl'}/reset-password?token=${token}`;
-  await notificationClient.sendEmail({
-    to: user.email,
-    subject: 'Reset your password',
-    text: `Reset link: ${resetUrl}`,
-  });
+  await authEmail.sendPasswordReset({ to: user.email, firstName: user.firstName, url: resetUrl });
 }
 
 async function confirmPasswordReset(token, newPassword) {
@@ -361,11 +358,7 @@ async function requestEmailVerify(userId) {
       expiresAt: new Date(Date.now() + OTP_WINDOW_MS),
     },
   });
-  await notificationClient.sendEmail({
-    to: user.email,
-    subject: 'Verify your email',
-    text: `Your verification code: ${code}`,
-  });
+  await authEmail.sendEmailVerification({ to: user.email, firstName: user.firstName, code, minutes: OTP_WINDOW_MS / 60000 });
 }
 
 async function confirmEmailVerify(userId, code) {
