@@ -89,47 +89,154 @@ function getApplicationFeeBps() {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 }
 
+
+/**
+ * Accounts v2 (POST /v2/core/accounts). Stripe no longer lets new Connect
+ * platforms create connected accounts with POST /v1/accounts ("Stripe no longer
+ * recommends Accounts v1 ..."). Only *creation* moved: account links, transfers,
+ * direct charges, accounts.retrieve and account.updated events keep working with
+ * v2 accounts, so the rest of this file is unchanged.
+ *
+ * stripe-node 16 has no v2 namespace, so these two calls go through the REST
+ * API directly. STRIPE_V2_API_VERSION pins the version they are written for.
+ */
+const STRIPE_V2_API_VERSION = process.env.STRIPE_V2_API_VERSION || '2026-11-18.endive';
+
+async function stripeV2Request(path, body, idempotencyKey) {
+  const res = await fetch(`https://api.stripe.com${path}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY || ''}`,
+      'Stripe-Version': STRIPE_V2_API_VERSION,
+      'Content-Type': 'application/json',
+      ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = json && json.error ? json.error : {};
+    const err = new Error(detail.message || `Stripe ${path} failed with HTTP ${res.status}`);
+    err.status = res.status >= 500 ? 502 : 400;
+    err.type = detail.type;
+    err.code = detail.code;
+    throw err;
+  }
+  return json;
+}
+
+/** Country (ISO, upper case) connected accounts are created in. */
+function connectAccountCountry() {
+  return (process.env.PLATFORM_COUNTRY || 'NL').toUpperCase();
+}
+
+/**
+ * Express accounts require both fees_collector and losses_collector to be
+ * "application" (account_controller_express_dash_without_application_losses_or_fees).
+ */
+const EXPRESS_RESPONSIBILITIES = { fees_collector: 'application', losses_collector: 'application' };
+
+/**
+ * Creates a v2 Express connected account.
+ *   configuration: 'merchant'  -> accepts payments (direct charges)
+ *                  'recipient' -> receives transfers (a cleaner being paid out)
+ */
+async function createV2ExpressAccount({ configuration, identity, contactEmail, displayName, metadata, idempotencyKey }) {
+  const capabilities =
+    configuration === 'merchant'
+      ? { merchant: { capabilities: { card_payments: { requested: true } } } }
+      : { recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } } };
+  const account = await stripeV2Request(
+    '/v2/core/accounts',
+    {
+      ...(contactEmail ? { contact_email: contactEmail } : {}),
+      ...(displayName ? { display_name: displayName } : {}),
+      identity: { country: connectAccountCountry(), ...identity },
+      configuration: capabilities,
+      dashboard: 'express',
+      defaults: { responsibilities: EXPRESS_RESPONSIBILITIES },
+      ...(metadata ? { metadata } : {}),
+    },
+    idempotencyKey
+  );
+  return account.id;
+}
+
+/**
+ * Onboarding link for an account. Accounts created before the move to v2 are
+ * v1 accounts, so the classic v1 link is tried first for an existing id; the v2
+ * link is used when that fails (and always for an account created just now).
+ */
+async function createOnboardingLink(accountId, configuration, { refreshUrl, returnUrl }, { preferV2 = false } = {}) {
+  const viaV2 = async () => {
+    const link = await stripeV2Request('/v2/core/account_links', {
+      account: accountId,
+      use_case: {
+        type: 'account_onboarding',
+        account_onboarding: { configurations: [configuration], refresh_url: refreshUrl, return_url: returnUrl },
+      },
+    });
+    return link.url;
+  };
+  const viaV1 = async () =>
+    (
+      await stripe.accountLinks.create({
+        account: accountId,
+        refresh_url: refreshUrl,
+        return_url: returnUrl,
+        type: 'account_onboarding',
+      })
+    ).url;
+  if (preferV2) return viaV2();
+  try {
+    return await viaV1();
+  } catch (err) {
+    logger.warn(`v1 account link failed for ${accountId} (${err.message}); retrying with v2`);
+    return viaV2();
+  }
+}
+
 /**
  * Creates a Stripe Connect Express account for a business and returns an
  * onboarding link. Express accounts push most compliance/KYC UI onto
  * Stripe's hosted flow, which is the right tradeoff for a platform this
  * size — we don't want to own identity verification.
  */
-async function createConnectAccountAndLink(business, { refreshUrl, returnUrl }) {
+async function createConnectAccountAndLink(business, { refreshUrl, returnUrl } = {}) {
   let accountId = business.stripeConnectedAccountId;
 
+  let createdNow = false;
   if (!accountId) {
-    const account = await stripe.accounts.create({
-      type: 'express',
-      // business_type is intentionally not set: many small cleaning
-      // businesses are sole proprietors (individual), and forcing 'company'
-      // pushes them through the wrong verification. Stripe's hosted
-      // onboarding asks. PLATFORM_COUNTRY (ISO code, e.g. NL) sets the
-      // account country; when unset Stripe uses the platform's country.
-      ...(process.env.PLATFORM_COUNTRY ? { country: process.env.PLATFORM_COUNTRY } : {}),
-      business_profile: {
-        name: business.name,
-        url: business.customDomain ? `https://${business.customDomain}` : undefined,
-      },
+    // business_type/entity_type is intentionally not set: many small cleaning
+    // businesses are sole proprietors (individual), and forcing 'company'
+    // pushes them through the wrong verification. Stripe's hosted onboarding
+    // asks. PLATFORM_COUNTRY (ISO code, e.g. NL) sets the account country.
+    accountId = await createV2ExpressAccount({
+      configuration: 'merchant',
+      displayName: business.name,
+      identity: business.customDomain ? { business_details: { url: `https://${business.customDomain}` } } : {},
       metadata: { businessId: business.id },
+      idempotencyKey: `connect-business-${business.id}`,
     });
-    accountId = account.id;
+    createdNow = true;
     await prisma.business.update({
       where: { id: business.id },
       data: { stripeConnectedAccountId: accountId },
     });
   }
 
-  // The cleaner app has its own host when CLEANER_URL is set.
-  const cleanerBase = (process.env.CLEANER_URL || process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
-  const link = await stripe.accountLinks.create({
-    account: accountId,
-    refresh_url: refreshUrl || `${process.env.APP_URL || 'http://localhost:3000'}/business-settings?stripe=refresh`,
-    return_url: returnUrl || `${process.env.APP_URL || 'http://localhost:3000'}/business-settings?stripe=return`,
-    type: 'account_onboarding',
-  });
+  const appBase = process.env.APP_URL || 'http://localhost:3000';
+  const url = await createOnboardingLink(
+    accountId,
+    'merchant',
+    {
+      refreshUrl: refreshUrl || `${appBase}/business-settings?stripe=refresh`,
+      returnUrl: returnUrl || `${appBase}/business-settings?stripe=return`,
+    },
+    { preferV2: createdNow }
+  );
 
-  return { accountId, url: link.url };
+  return { accountId, url };
 }
 
 /** Pulls current charges_enabled/payouts_enabled/details_submitted from Stripe for a connected account. */
@@ -154,33 +261,39 @@ async function getConnectAccountStatus(accountId) {
 async function createCleanerConnectAccountAndLink(user, { refreshUrl, returnUrl } = {}) {
   let accountId = user.stripeConnectedAccountId;
 
+  let createdNow = false;
   if (!accountId) {
-    const account = await stripe.accounts.create({
-      type: 'express',
-      business_type: 'individual',
-      email: user.email,
-      individual: {
-        email: user.email,
-        first_name: user.firstName,
-        last_name: user.lastName,
+    accountId = await createV2ExpressAccount({
+      configuration: 'recipient',
+      contactEmail: user.email,
+      displayName: `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email,
+      identity: {
+        entity_type: 'individual',
+        individual: { given_name: user.firstName, surname: user.lastName, email: user.email },
       },
       metadata: { userId: user.id },
+      idempotencyKey: `connect-cleaner-${user.id}`,
     });
-    accountId = account.id;
+    createdNow = true;
     await prisma.user.update({
       where: { id: user.id },
       data: { stripeConnectedAccountId: accountId },
     });
   }
 
-  const link = await stripe.accountLinks.create({
-    account: accountId,
-    refresh_url: refreshUrl || `${cleanerBase}/cleaner/earnings?stripe=refresh`,
-    return_url: returnUrl || `${cleanerBase}/cleaner/earnings?stripe=return`,
-    type: 'account_onboarding',
-  });
+  // The cleaner app has its own host when CLEANER_URL is set.
+  const cleanerBase = (process.env.CLEANER_URL || process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
+  const url = await createOnboardingLink(
+    accountId,
+    'recipient',
+    {
+      refreshUrl: refreshUrl || `${cleanerBase}/cleaner/earnings?stripe=refresh`,
+      returnUrl: returnUrl || `${cleanerBase}/cleaner/earnings?stripe=return`,
+    },
+    { preferV2: createdNow }
+  );
 
-  return { accountId, url: link.url };
+  return { accountId, url };
 }
 
 /**
@@ -544,6 +657,7 @@ module.exports = {
   createConnectAccountAndLink,
   getConnectAccountStatus,
   createCleanerConnectAccountAndLink,
+  _stripeV2Request: stripeV2Request,
   payCleanerTransfer,
   createBookingCheckoutSession,
   createAncillaryCheckoutSession,

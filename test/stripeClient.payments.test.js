@@ -124,11 +124,16 @@ describe('stripeClient payments', () => {
     expect(mockStripe.checkout.sessions.create.mock.calls[1][0].line_items[0].price_data.currency).toBe('gbp');
   });
 
-  test('connect onboarding does not force business_type company', async () => {
+  test('connect onboarding does not force an entity type on the business (v2 account)', async () => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: 'acct_v2' }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ url: 'https://onboard' }) });
     await client.createConnectAccountAndLink({ id: 'b1', name: 'N' }, { refreshUrl: 'r', returnUrl: 'x' });
-    const arg = mockStripe.accounts.create.mock.calls[0][0];
-    expect(arg.business_type).toBeUndefined();
-    expect(arg.type).toBe('express');
+    expect(mockStripe.accounts.create).not.toHaveBeenCalled();
+    const body = JSON.parse(global.fetch.mock.calls[0][1].body);
+    expect(body.identity.entity_type).toBeUndefined();
+    expect(body.dashboard).toBe('express');
   });
 
   test('payout transfers carry an idempotency key so a retry cannot pay twice', async () => {
