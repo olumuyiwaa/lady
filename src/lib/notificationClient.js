@@ -1,4 +1,3 @@
-const nodemailer = require('nodemailer');
 const twilio = require('twilio');
 const sendgrid = require('@sendgrid/mail');
 const logger = require('../config/logger');
@@ -40,14 +39,27 @@ async function enqueueOrSend(name, payload, opts, sendNow) {
   return sendNow(payload);
 }
 
-let transporter;
-if (process.env.SMTP_HOST && process.env.SMTP_USER) {
-  transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: parseInt(process.env.SMTP_PORT || '587', 10),
-    secure: process.env.SMTP_SECURE === 'true',
-    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-  });
+// Nodemailer 10 is ESM-only, so it is loaded with import() the first time SMTP
+// is used. That works on every supported Node version, unlike require().
+const SMTP_CONFIGURED = !!(process.env.SMTP_HOST && process.env.SMTP_USER);
+let transporterPromise;
+function getTransporter() {
+  if (!SMTP_CONFIGURED) return Promise.resolve(null);
+  if (!transporterPromise) {
+    transporterPromise = import('nodemailer').then((mod) => {
+      const nodemailer = mod.default || mod;
+      return nodemailer.createTransport({
+        host: process.env.SMTP_HOST,
+        port: parseInt(process.env.SMTP_PORT || '587', 10),
+        secure: process.env.SMTP_SECURE === 'true',
+        auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+      });
+    }).catch((e) => {
+      transporterPromise = undefined; // allow a retry on the next send
+      throw e;
+    });
+  }
+  return transporterPromise;
 }
 
 let twClient;
@@ -120,6 +132,7 @@ async function _sendEmailNow({ to, subject, text, html, from, replyTo, attachmen
     }
   }
 
+  const transporter = await getTransporter();
   if (!transporter) {
     logger.info('sendEmail fallback (no Resend, SendGrid or SMTP):', { to, subject });
     return Promise.resolve();
@@ -212,7 +225,7 @@ async function sendPush(payload) {
  * rather than trust a resolved promise.
  */
 function isEmailConfigured() {
-  return !!(resend.enabled() || process.env.SENDGRID_API_KEY || transporter);
+  return !!(resend.enabled() || process.env.SENDGRID_API_KEY || SMTP_CONFIGURED);
 }
 
 /** True when some SMS provider is configured. */
