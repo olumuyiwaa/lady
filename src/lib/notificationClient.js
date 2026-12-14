@@ -1,6 +1,7 @@
 const twilio = require('twilio');
 const sendgrid = require('@sendgrid/mail');
 const logger = require('../config/logger');
+const webpush = require('./providers/webpush');
 const resend = require('./providers/resend');
 let queue;
 // Only connect to Redis when the queue is switched on. Loading it
@@ -181,10 +182,33 @@ async function _sendWhatsappNow({ to, contentSid, variables }) {
  */
 async function _sendPushNow({ tokens, title, body, data }) {
   const tokenList = (Array.isArray(tokens) ? tokens : [tokens]).filter(Boolean);
-  if (!fcmApp || tokenList.length === 0) {
-    logger.info('sendPush fallback (no Firebase configured or no tokens):', { title, body, tokenCount: tokenList.length });
-    return { successCount: 0, failureCount: 0, invalidTokens: [] };
+  // Browser (web push) subscriptions are JSON strings; everything else is an FCM token.
+  const webTokens = tokenList.filter(webpush.isWebToken);
+  const fcmTokens = tokenList.filter((t) => !webpush.isWebToken(t));
+
+  const total = { successCount: 0, failureCount: 0, invalidTokens: [] };
+  const add = (r) => {
+    total.successCount += r.successCount;
+    total.failureCount += r.failureCount;
+    total.invalidTokens.push(...r.invalidTokens);
+  };
+
+  if (webTokens.length) {
+    try {
+      add(await webpush.send(webTokens, { title, body, data }));
+    } catch (e) {
+      logger.error('web push failed', e);
+    }
   }
+  if (fcmTokens.length) add(await _sendFcm({ tokenList: fcmTokens, title, body, data }));
+  if (!total.successCount && !total.failureCount) {
+    logger.info('sendPush fallback (no push provider configured or no tokens):', { title, body, tokenCount: tokenList.length });
+  }
+  return total;
+}
+
+async function _sendFcm({ tokenList, title, body, data }) {
+  if (!fcmApp || tokenList.length === 0) return { successCount: 0, failureCount: 0, invalidTokens: [] };
 
   const admin = require('firebase-admin');
   const message = {

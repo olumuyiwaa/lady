@@ -3,6 +3,7 @@ const { audit } = require('../../utils/audit');
 const { getSignedUploadUrl, getSignedDownloadUrl } = require('../../config/storage');
 const cleanersService = require('../cleaners/cleaners.service');
 const stripeClient = require('../../lib/stripeClient');
+const webpush = require('../../lib/providers/webpush');
 const { IMAGE_TYPES, DOCUMENT_TYPES, prefixes, assertKeyUnderPrefix, assertContentType } = require('../../lib/storageKeys');
 
 // Document types a cleaner may submit about themselves. BACKGROUND_CHECK and
@@ -198,6 +199,7 @@ module.exports = {
   getMyDocumentDownloadUrl,
   registerDeviceToken,
   unregisterDeviceToken,
+  webPushPublicKey,
   getStripeOnboardingLink,
   getStripeStatus,
 };
@@ -209,11 +211,22 @@ module.exports = {
  * work rather than trying to detect "is this a new token".
  */
 async function registerDeviceToken(cleaner, { token, platform }) {
+  // A browser subscription must be a real one: stored text is later parsed and sent to.
+  if (platform === 'web' && !webpush.isWebToken(token)) {
+    const err = new Error('Invalid web push subscription');
+    err.status = 400;
+    throw err;
+  }
   return prisma.cleanerDeviceToken.upsert({
     where: { cleanerId_token: { cleanerId: cleaner.id, token } },
     update: { lastSeenAt: new Date(), platform: platform || undefined },
     create: { cleanerId: cleaner.id, token, platform },
   });
+}
+
+/** The public VAPID key the browser needs to subscribe, or null when web push is off. */
+function webPushPublicKey() {
+  return webpush.enabled() ? webpush.publicKey() : null;
 }
 
 /** Called on logout so a shared/reset device stops receiving this cleaner's pushes. */

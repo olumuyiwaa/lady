@@ -92,6 +92,16 @@ async function documentDownloadUrl(req, res, next) {
   }
 }
 
+async function webPushKey(req, res, next) {
+  try {
+    const publicKey = service.webPushPublicKey();
+    if (!publicKey) return res.status(404).json({ success: false, message: 'Web push is not configured' });
+    return success(res, 200, { publicKey });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function registerDeviceToken(req, res, next) {
   try {
     await service.registerDeviceToken(req.cleaner, req.body);
@@ -149,6 +159,7 @@ module.exports = {
   documentDownloadUrl,
   registerDeviceToken,
   unregisterDeviceToken,
+  webPushKey,
   getEarnings,
   getStripeOnboardingLink,
   getStripeStatus,

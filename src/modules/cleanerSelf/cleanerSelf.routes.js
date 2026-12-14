@@ -30,6 +30,8 @@
  *   GET  /cleaners/me/documents/:id/download-url
  *   POST   /cleaners/me/device-token          { token, platform? }
  *   DELETE /cleaners/me/device-token          { token }
+ *   GET    /cleaners/me/web-push-key          -> { publicKey } (404 when web push is not configured)
+ * (platform "web" = a browser push subscription from the cleaner PWA, token = its JSON)
  *   GET    /cleaners/me/leave
  *   POST   /cleaners/me/leave           { type?, startDate, endDate, reason? } request time off (needs manager approval)
  *   DELETE /cleaners/me/leave/:id       withdraw a pending or approved leave
@@ -100,10 +102,11 @@ router.get('/me/documents/:id/download-url', controller.documentDownloadUrl);
 
 router.post(
   '/me/device-token',
-  [body('token').notEmpty(), body('platform').optional().isIn(['ios', 'android'])],
+  [body('token').isString().isLength({ min: 1, max: 2000 }), body('platform').optional().isIn(['ios', 'android', 'web'])],
   validate,
   controller.registerDeviceToken
 );
+router.get('/me/web-push-key', controller.webPushKey);
 router.delete('/me/device-token', [body('token').notEmpty()], validate, controller.unregisterDeviceToken);
 
 router.post(

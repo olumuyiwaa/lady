@@ -89,6 +89,7 @@ Invoices by email: needs `SENDGRID_API_KEY` (or SMTP). Each company needs a bill
 The Flutter app ([cleaner_app](https://github.com/olumuyiwaa/cleaner_app)) is built and working. What is left:
 
 - [ ] Firebase project: add `google-services.json` / `GoogleService-Info.plist` so push notifications register.
+- [ ] Web push for the cleaner web app: run `npx web-push generate-vapid-keys`, set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` on the API. Without them the app simply hides the notifications switch.
 - [ ] Run `dart run flutter_launcher_icons` and `dart run flutter_native_splash:create` (swap in a 1024x1024 logo first).
 - [ ] Build with `--dart-define=API_BASE_URL=https://<production api>/api/v1` (and `STRIPE_RETURN_URL`).
 - [ ] Publish to Google Play and the App Store (or distribute internally first).
