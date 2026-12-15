@@ -460,6 +460,9 @@ async function createDirectCheckoutSession({
       },
       // Stripe accepts either an existing customer or an e-mail, not both.
       ...(stripeCustomerId ? { customer: stripeCustomerId } : { customer_email: customerEmail || undefined }),
+      // A saved method hangs off a Stripe Customer. For a first-time customer there is
+      // none yet, and payment-mode Checkout only creates one when told to.
+      ...(saveCard && !stripeCustomerId ? { customer_creation: 'always' } : {}),
       success_url: successUrl || `${base}/portal?payment=success&bookingId=${bookingId}`,
       cancel_url: cancelUrl || `${base}/portal?payment=cancelled&bookingId=${bookingId}`,
       ...(expiresInMinutes ? { expires_at: Math.floor(Date.now() / 1000) + Math.round(expiresInMinutes * 60) } : {}),
@@ -522,7 +525,10 @@ async function createSetupCheckoutSession({
  */
 async function reusablePaymentMethodFromSession(session, connectedAccountId) {
   const stripeCustomerId = typeof session.customer === 'string' ? session.customer : session.customer?.id || null;
-  if (!stripeCustomerId) return null;
+  if (!stripeCustomerId) {
+    logger.warn('reusable method: checkout session has no Stripe customer', { sessionId: session.id, mode: session.mode });
+    return null;
+  }
   const opts = acct(connectedAccountId);
   let pmId = null;
   if (session.setup_intent) {
@@ -536,10 +542,16 @@ async function reusablePaymentMethodFromSession(session, connectedAccountId) {
     const generated = ch?.payment_method_details?.ideal?.generated_sepa_debit || ch?.payment_method_details?.bancontact?.generated_sepa_debit;
     pmId = generated || (typeof pi.payment_method === 'string' ? pi.payment_method : pi.payment_method?.id || null);
   }
-  if (!pmId) return null;
+  if (!pmId) {
+    logger.warn('reusable method: no payment method on the session\'s intent', { sessionId: session.id, mode: session.mode });
+    return null;
+  }
   const pm = await stripe.paymentMethods.retrieve(pmId, {}, opts);
   // Only methods that can be charged without the customer present.
-  if (!['card', 'sepa_debit'].includes(pm.type)) return null;
+  if (!['card', 'sepa_debit'].includes(pm.type)) {
+    logger.warn('reusable method: method type cannot be charged off-session', { sessionId: session.id, type: pm.type });
+    return null;
+  }
   return {
     stripeCustomerId,
     paymentMethodId: pm.id,
