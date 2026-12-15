@@ -52,7 +52,6 @@ describe('connected accounts are created with Accounts v2', () => {
       use_case: {
         type: 'account_onboarding',
         account_onboarding: {
-          configurations: ['recipient'],
           refresh_url: 'https://cleaners.example.nl/cleaner/earnings?stripe=refresh',
           return_url: 'https://cleaners.example.nl/cleaner/earnings?stripe=return',
         },

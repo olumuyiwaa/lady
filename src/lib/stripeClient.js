@@ -182,7 +182,7 @@ async function createOnboardingLink(accountId, configuration, { refreshUrl, retu
       account: accountId,
       use_case: {
         type: 'account_onboarding',
-        account_onboarding: { configurations: [configuration], refresh_url: refreshUrl, return_url: returnUrl },
+        account_onboarding: { refresh_url: refreshUrl, return_url: returnUrl },
       },
     });
     return link.url;
