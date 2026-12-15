@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "Tod Cleaning Services cleaning company backend (single business)",
   "main": "src/server.js",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
