@@ -32,6 +32,9 @@ jobs:
       FRONTEND_URL: http://localhost:3000
       OWNER_EMAIL: owner@example.com
       OWNER_PASSWORD: ci-only-password-123
+      # Any value: lets the webhook verify signatures, so the smoke test sees a
+      # 400 for an unsigned request instead of the 503 "no secret configured".
+      STRIPE_WEBHOOK_SECRET: whsec_ci_only_not_a_real_secret
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,6 +49,9 @@ jobs:
           PGPASSWORD=postgres psql -h localhost -U postgres -d tod -c
           "insert into \"ServiceArea\" (id, \"businessId\", name, \"centerLat\", \"centerLng\", \"radiusMeters\")
            select 'ci_area', id, 'Amsterdam', 52.3676, 4.9041, 30000 from \"Business\" limit 1 on conflict do nothing"
+      # The seed makes no cleaners, so there would be no capacity and no slots.
+      # Runs after the service area exists so the cleaner can be linked to it.
+      - run: node scripts/ciSeedCleaner.js
       - name: Start the API
         run: |
           node src/server.js > api.log 2>&1 &
