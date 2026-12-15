@@ -13,12 +13,13 @@ const spaces = new S3Client({
   forcePathStyle: true,
 });
 
+// Private uploads carry no ACL: "private" is what every S3-compatible store does
+// by default, and some (Neon Object Storage) answer 501 to any ACL on a write.
 async function getSignedUploadUrl(key, contentType, expiresSeconds = 300) {
   const command = new PutObjectCommand({
     Bucket: BUCKET,
     Key: key,
     ContentType: contentType,
-    ACL: 'private',
   });
   return getSignedUrl(spaces, command, { expiresIn: expiresSeconds });
 }
